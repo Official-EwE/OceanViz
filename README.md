@@ -1,6 +1,6 @@
 
 # Oceanviz 3 is:
-- An open-source API for 3D visualization of underwater environment
+- An open-source API for 3D visualization of underwater environments
 - A library of 3D assets of marine life and environments
 - A framework that can be extended to visualize more marine ecosystems
 - Built on top of the Unity game engine
