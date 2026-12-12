@@ -1,7 +1,16 @@
 [
     {
     "name": "Caulerpa Taxifolia",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 1,
+        "maxDepth": 55,
+        "minSlope": 0,
+        "maxSlope": 35,
+        "substrate": { "rock": 0.5, "sand": 1, "gravel": 0.7, "mud": 0.9 },
+        "groundAlignment": 0.7,
+        "patchSize": 10,
+        "patchiness": 0.8
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -10,7 +19,16 @@
     },
     {
     "name": "Cystoseira",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 0,
+        "maxDepth": 30,
+        "minSlope": 0,
+        "maxSlope": 70,
+        "substrate": { "rock": 1, "sand": 0, "gravel": 0.4, "mud": 0 },
+        "groundAlignment": 0.2,
+        "patchSize": 5,
+        "patchiness": 0.6
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -19,7 +37,16 @@
     },
     {
     "name": "European Flat Oyster",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 1,
+        "maxDepth": 60,
+        "minSlope": 0,
+        "maxSlope": 20,
+        "substrate": { "rock": 0.6, "sand": 0.3, "gravel": 1, "mud": 0.4 },
+        "groundAlignment": 1,
+        "patchSize": 4,
+        "patchiness": 0.9
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 1.0,
@@ -28,7 +55,16 @@
     },
     {
     "name": "Halimeda Algae",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 1,
+        "maxDepth": 80,
+        "minSlope": 0,
+        "maxSlope": 75,
+        "substrate": { "rock": 1, "sand": 0.2, "gravel": 0.5, "mud": 0 },
+        "groundAlignment": 0.5,
+        "patchSize": 4,
+        "patchiness": 0.6
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -37,7 +73,16 @@
     },
     {
     "name": "Padina Pavonica",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 0,
+        "maxDepth": 25,
+        "minSlope": 0,
+        "maxSlope": 50,
+        "substrate": { "rock": 1, "sand": 0.2, "gravel": 0.5, "mud": 0 },
+        "groundAlignment": 0.3,
+        "patchSize": 3,
+        "patchiness": 0.7
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -46,7 +91,16 @@
     },
     {
     "name": "Posidonia Oceanica",
-    "habitats": ["Shallow", "Deep"],
+    "placement": {
+        "minDepth": 0.5,
+        "maxDepth": 45,
+        "minSlope": 0,
+        "maxSlope": 25,
+        "substrate": { "rock": 0.3, "sand": 1, "gravel": 0.7, "mud": 0.4 },
+        "groundAlignment": 0.3,
+        "patchSize": 18,
+        "patchiness": 0.9
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -55,7 +109,16 @@
     },
     {
     "name": "Sea Lettuce",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 0,
+        "maxDepth": 20,
+        "minSlope": 0,
+        "maxSlope": 55,
+        "substrate": { "rock": 1, "sand": 0.3, "gravel": 0.7, "mud": 0.4 },
+        "groundAlignment": 0.7,
+        "patchSize": 4,
+        "patchiness": 0.7
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -64,7 +127,16 @@
     },
     {
     "name": "Nobel Pen Shell",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 1,
+        "maxDepth": 60,
+        "minSlope": 0,
+        "maxSlope": 15,
+        "substrate": { "rock": 0, "sand": 1, "gravel": 0.5, "mud": 0.8 },
+        "groundAlignment": 0.1,
+        "patchSize": 12,
+        "patchiness": 0.5
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 1.0,
@@ -73,7 +145,16 @@
     },
     {
     "name": "Coralline Algae",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 0,
+        "maxDepth": 130,
+        "minSlope": 0,
+        "maxSlope": 85,
+        "substrate": { "rock": 1, "sand": 0, "gravel": 0.8, "mud": 0 },
+        "groundAlignment": 1,
+        "patchSize": 6,
+        "patchiness": 0.6
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -82,7 +163,16 @@
     },
     {
     "name": "Red Algae",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 0,
+        "maxDepth": 110,
+        "minSlope": 0,
+        "maxSlope": 80,
+        "substrate": { "rock": 1, "sand": 0.1, "gravel": 0.5, "mud": 0 },
+        "groundAlignment": 0.4,
+        "patchSize": 5,
+        "patchiness": 0.6
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -92,15 +182,24 @@
     {
     "name": "Sargassum",
     "habitats": ["WaterSurface"],
-    "minScale": 0.8,
-    "maxScale": 1.2,
+    "minScale": 1.6,
+    "maxScale": 2.4,
     "rigidity": 1.0,
     "wavesMotionStrength": 1.0,
     "maxPopulation": 10000
     },
     {
     "name": "Red Coral",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 8,
+        "maxDepth": 250,
+        "minSlope": 25,
+        "maxSlope": 90,
+        "substrate": { "rock": 1, "sand": 0, "gravel": 0, "mud": 0 },
+        "groundAlignment": 0.9,
+        "patchSize": 3,
+        "patchiness": 0.8
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -109,7 +208,16 @@
     },
     {
     "name": "Red Coral Dead",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 8,
+        "maxDepth": 250,
+        "minSlope": 20,
+        "maxSlope": 90,
+        "substrate": { "rock": 1, "sand": 0, "gravel": 0.4, "mud": 0 },
+        "groundAlignment": 0.9,
+        "patchSize": 3,
+        "patchiness": 0.8
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -118,7 +226,16 @@
     },
     {
     "name": "Gorgonian Coral",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 10,
+        "maxDepth": 150,
+        "minSlope": 10,
+        "maxSlope": 90,
+        "substrate": { "rock": 1, "sand": 0, "gravel": 0.2, "mud": 0 },
+        "groundAlignment": 0.6,
+        "patchSize": 6,
+        "patchiness": 0.8
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -127,7 +244,16 @@
     },
     {
     "name": "Gorgonian Coral Dead",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 10,
+        "maxDepth": 150,
+        "minSlope": 5,
+        "maxSlope": 90,
+        "substrate": { "rock": 1, "sand": 0, "gravel": 0.4, "mud": 0 },
+        "groundAlignment": 0.6,
+        "patchSize": 6,
+        "patchiness": 0.8
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 1.0,
@@ -136,7 +262,16 @@
     },
     {
     "name": "Fishing Net",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 2,
+        "maxDepth": 1000,
+        "minSlope": 0,
+        "maxSlope": 90,
+        "substrate": { "rock": 1, "sand": 0.3, "gravel": 0.7, "mud": 0.3 },
+        "groundAlignment": 1,
+        "patchSize": 30,
+        "patchiness": 0.5
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.0,
@@ -145,7 +280,16 @@
     },
     {
     "name": "Wrecked Boat",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 5,
+        "maxDepth": 1000,
+        "minSlope": 0,
+        "maxSlope": 10,
+        "substrate": { "rock": 0.4, "sand": 1, "gravel": 0.8, "mud": 1 },
+        "groundAlignment": 1,
+        "patchSize": 40,
+        "patchiness": 0.2
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 1.0,
@@ -154,7 +298,16 @@
     },
     {
     "name": "WW2 Airplane",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 5,
+        "maxDepth": 1000,
+        "minSlope": 0,
+        "maxSlope": 10,
+        "substrate": { "rock": 0.4, "sand": 1, "gravel": 0.8, "mud": 1 },
+        "groundAlignment": 1,
+        "patchSize": 40,
+        "patchiness": 0.2
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 1.0,
@@ -163,7 +316,16 @@
     },
     {
     "name": "Old Tire",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 1,
+        "maxDepth": 1000,
+        "minSlope": 0,
+        "maxSlope": 15,
+        "substrate": { "rock": 0.4, "sand": 1, "gravel": 0.8, "mud": 1 },
+        "groundAlignment": 1,
+        "patchSize": 25,
+        "patchiness": 0.4
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 1.0,
@@ -172,7 +334,16 @@
     },
     {
     "name": "Rusted Wheel Rim",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 1,
+        "maxDepth": 1000,
+        "minSlope": 0,
+        "maxSlope": 15,
+        "substrate": { "rock": 0.4, "sand": 1, "gravel": 0.8, "mud": 1 },
+        "groundAlignment": 1,
+        "patchSize": 25,
+        "patchiness": 0.4
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 1.0,
@@ -208,7 +379,16 @@
     },
     {
     "name": "Turbine Jacket",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 15,
+        "maxDepth": 80,
+        "minSlope": 0,
+        "maxSlope": 6,
+        "substrate": { "rock": 0.5, "sand": 1, "gravel": 1, "mud": 0.6 },
+        "groundAlignment": 0,
+        "patchSize": 50,
+        "patchiness": 0
+    },
     "minScale": 0.6,
     "maxScale": 0.6,
     "rigidity": 1.0,
@@ -217,7 +397,16 @@
     },
     {
     "name": "Porites",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 0.5,
+        "maxDepth": 40,
+        "minSlope": 0,
+        "maxSlope": 45,
+        "substrate": { "rock": 1, "sand": 0.2, "gravel": 0.6, "mud": 0 },
+        "groundAlignment": 0.3,
+        "patchSize": 5,
+        "patchiness": 0.8
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.9,
@@ -226,7 +415,16 @@
     },
     {
     "name": "Pectinida",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 2,
+        "maxDepth": 120,
+        "minSlope": 0,
+        "maxSlope": 15,
+        "substrate": { "rock": 0, "sand": 1, "gravel": 1, "mud": 0.4 },
+        "groundAlignment": 1,
+        "patchSize": 6,
+        "patchiness": 0.7
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.9,
@@ -235,7 +433,16 @@
     },
     {
     "name": "CardiumBivalve",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 0,
+        "maxDepth": 25,
+        "minSlope": 0,
+        "maxSlope": 10,
+        "substrate": { "rock": 0, "sand": 1, "gravel": 0.4, "mud": 0.7 },
+        "groundAlignment": 1,
+        "patchSize": 5,
+        "patchiness": 0.8
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.9,
@@ -244,16 +451,34 @@
     },
     {
     "name": "Kelp",
-    "habitats": ["Shallow", "Deep"],
+    "placement": {
+        "minDepth": 0.5,
+        "maxDepth": 40,
+        "minSlope": 0,
+        "maxSlope": 55,
+        "substrate": { "rock": 1, "sand": 0, "gravel": 0.6, "mud": 0 },
+        "groundAlignment": 0,
+        "patchSize": 12,
+        "patchiness": 0.7
+    },
     "minScale": 0.4,
     "maxScale": 1.4,
     "rigidity": 0.0,
     "wavesMotionStrength": 0.0,
-    "maxPopulation": 20000
+    "maxPopulation": 4000
     },
     {
     "name": "Bladderwrack",
-    "habitats": ["Shallow"],
+    "placement": {
+        "minDepth": 0,
+        "maxDepth": 8,
+        "minSlope": 0,
+        "maxSlope": 75,
+        "substrate": { "rock": 1, "sand": 0, "gravel": 0.6, "mud": 0 },
+        "groundAlignment": 0.2,
+        "patchSize": 4,
+        "patchiness": 0.7
+    },
     "minScale": 0.8,
     "maxScale": 1.2,
     "rigidity": 0.5,

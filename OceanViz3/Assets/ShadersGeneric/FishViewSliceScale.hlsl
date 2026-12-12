@@ -35,6 +35,12 @@ void ApplyViewSliceScale_float(
     float ViewScaleBlendWidth,
     out float3 ScaledPosition)
 {
+    if (all(abs(ViewScaleMultipliers - 1.0) < 0.0001))
+    {
+        ScaledPosition = Position;
+        return;
+    }
+
     float4 clipPosition = TransformObjectToHClip(Position);
     float clipW = max(abs(clipPosition.w), 0.00001);
     float screenX = clipPosition.x / clipW * 0.5 + 0.5;

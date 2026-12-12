@@ -194,7 +194,7 @@ Light:
   m_Type: 0
   m_Color: {r: 1, g: 0.9856037, b: 0.9198113, a: 1}
   m_Intensity: 270
-  m_Range: 400
+  m_Range: 100
   m_SpotAngle: 88.71301
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 10, y: 10}
@@ -527,15 +527,15 @@ MonoBehaviour:
   dynamicEntitiesGroups: []
   staticEntitiesGroups: []
   mainMenuUIDocument: {fileID: 908896839}
-  fpsCounter: {fileID: 1709973239}
   templateTerrain: {fileID: 0}
   mainCamera: {fileID: 793538581}
   currentLocationGameObject: {fileID: 0}
+  fpsCounter: {fileID: 1709973239}
   urpAsset: {fileID: 11400000, guid: c40be3174f62c4acf8c1216858c64956, type: 2}
   cullingStartMeshSize: 0.1
-  cullingStartDistance: 20
+  cullingStartDistance: 36
   cullingEndMeshSize: 12
-  cullingEndDistance: 900
+  cullingEndDistance: 180
   simulationModeManager: {fileID: 252146163}
   assetBrowserModeManager: {fileID: 252146164}
 --- !u!114 &252146163
@@ -1105,9 +1105,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   amplitude: 4
-  frequency: 1.5
   noiseSpeed: 1
-  returnSpeed: 0.5
 --- !u!1 &870322414
 GameObject:
   m_ObjectHideFlags: 0
@@ -1837,6 +1835,9 @@ MonoBehaviour:
   camSens: 0.8
   verticalSpeed: 5
   inertia: 0.95
+  spotLightStartY: -50
+  spotLightFullY: -200
+  spotLightMaxIntensity: 75
   isActive: 0
 --- !u!1 &1971047960
 GameObject:

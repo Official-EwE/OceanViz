@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 using System.Linq;
 using Unity.Entities;
@@ -126,12 +128,13 @@ public class GroupPresetsManager : MonoBehaviour
         try
         {
             string jsonContent = File.ReadAllText(filePath);
+            LogUnknownPresetKeys<T>(jsonContent, Path.GetFileName(filePath));
             // Wrap the JSON content in a container object
             string wrappedJson = $"{{ \"presets\": {jsonContent} }}";
-            
+
             // Deserialize the wrapped JSON into a temporary wrapper class
             var wrapper = JsonUtility.FromJson<PresetWrapper<T>>(wrappedJson);
-            
+
             if (wrapper != null && wrapper.presets != null)
             {
                 HashSet<string> presetNames = new HashSet<string>(StringComparer.Ordinal);
@@ -195,12 +198,13 @@ public class GroupPresetsManager : MonoBehaviour
         try
         {
             string jsonContent = File.ReadAllText(filePath);
+            LogUnknownPresetKeys<T>(jsonContent, Path.GetFileName(filePath));
             // Wrap the JSON content in a container object
             string wrappedJson = $"{{ \"presets\": {jsonContent} }}";
-            
+
             // Deserialize the wrapped JSON into a temporary wrapper class
             var wrapper = JsonUtility.FromJson<PresetWrapper<T>>(wrappedJson);
-            
+
             if (wrapper != null && wrapper.presets != null)
             {
                 HashSet<string> presetNames = new HashSet<string>(StringComparer.Ordinal);
@@ -216,13 +220,26 @@ public class GroupPresetsManager : MonoBehaviour
                             continue;
                         }
 
-                        // Validate static preset
-                        if (staticPreset.habitats == null || staticPreset.habitats.Length == 0)
+                        // Validate static preset: seabed species need valid placement rules, mesh-only species need habitat names.
+                        bool hasMeshHabitats = staticPreset.habitats != null && staticPreset.habitats.Length > 0;
+                        if (!staticPreset.HasSeabedPlacement && !hasMeshHabitats)
                         {
-                            Debug.LogError($"[GroupPresetsManager] Invalid preset in {Path.GetFileName(filePath)}: {staticPreset.name} has no habitats defined");
+                            Debug.LogError($"[GroupPresetsManager] Invalid preset in {Path.GetFileName(filePath)}: {staticPreset.name} defines neither seabed placement nor mesh habitats");
                             continue;
                         }
-                        Debug.Log($"[GroupPresetsManager] Loaded static preset: {staticPreset.name} with {staticPreset.habitats.Length} habitats: {string.Join(", ", staticPreset.habitats)}");
+                        if (staticPreset.HasSeabedPlacement && !staticPreset.placement.TryValidate(out string placementError))
+                        {
+                            Debug.LogError($"[GroupPresetsManager] Invalid placement in {Path.GetFileName(filePath)} for {staticPreset.name}: {placementError}");
+                            continue;
+                        }
+                        if (staticPreset.habitats == null)
+                        {
+                            staticPreset.habitats = new string[0];
+                        }
+                        if (!ValidateRequiredAssets(staticPreset))
+                        {
+                            continue;
+                        }
                     }
                     presetList.Add(preset);
                 }
@@ -239,15 +256,6 @@ public class GroupPresetsManager : MonoBehaviour
 
         Debug.Log($"[GroupPresetsManager] Successfully loaded {presetList.Count} presets from {filePath}");
     }
-
-    private Texture2D LoadTextureFromPath(string path)
-    {
-        var bytes = File.ReadAllBytes(path);
-        var texture = new Texture2D(2, 2);
-        texture.LoadImage(bytes);
-        return texture;
-    }
-
 
     public DynamicEntityPreset GetDynamicPresetByName(string name)
     {
@@ -273,65 +281,57 @@ public class GroupPresetsManager : MonoBehaviour
         public T[] presets;
     }
 
-    private void ValidatePresetAssets(StaticEntityPreset preset)
+    /// <summary>
+    /// Logs an error for every top-level preset key that has no matching serialized field on T.
+    /// JsonUtility silently ignores such keys, so a misspelled or renamed key would otherwise load as the field default.
+    /// </summary>
+    private static void LogUnknownPresetKeys<T>(string jsonContent, string fileName)
     {
-        if (!ValidateRequiredAssets(preset))
+        HashSet<string> knownFields = new HashSet<string>(StringComparer.Ordinal);
+        foreach (FieldInfo field in typeof(T).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
         {
-            Debug.LogError($"[GroupPresetsManager] Failed to validate required assets for preset: {preset.name}");
+            if (field.IsPublic || field.IsDefined(typeof(SerializeField), false))
+            {
+                knownFields.Add(field.Name);
+            }
         }
-        else
+
+        JArray presets = JArray.Parse(jsonContent);
+        foreach (JToken presetToken in presets)
         {
-            Debug.Log($"[GroupPresetsManager] Successfully validated assets for preset: {preset.name}");
+            JObject presetObject = (JObject)presetToken;
+            string presetName = (string)presetObject["name"];
+            foreach (JProperty property in presetObject.Properties())
+            {
+                if (!knownFields.Contains(property.Name))
+                {
+                    Debug.LogError($"[GroupPresetsManager] Unknown key '{property.Name}' in preset '{presetName}' in {fileName}; it is ignored. Check the spelling against {typeof(T).Name}.");
+                }
+            }
         }
     }
 
-    private bool ValidateRequiredAssets(StaticEntityPreset preset)
+    /// <summary>
+    /// Checks that a static preset's asset folder can be loaded: model variants numbered model1.glb, model2.glb, ...
+    /// without gaps, plus base_color.png and normal.png. Logs an error and returns false otherwise, so the preset is
+    /// left out of the species list instead of failing when a user adds it. Files the loader ignores are logged as
+    /// warnings so misnamed textures are noticed.
+    /// </summary>
+    private static bool ValidateRequiredAssets(StaticEntityPreset preset)
     {
-        string presetPath = Path.Combine(Application.streamingAssetsPath, "StaticEntities", preset.name);
-        string model1Path = Path.Combine(presetPath, "model1.glb");
-
-        Debug.Log($"[GroupPresetsManager] Checking paths for {preset.name}:");
-        Debug.Log($"  PresetPath: {presetPath}");
-        Debug.Log($"  Model1Path: {model1Path}");
-        
-        // Create the directory if it doesn't exist
-        if (!Directory.Exists(presetPath))
+        if (!StaticEntityAssetFiles.TryResolve(preset.name, out StaticEntityAssetFiles files, out string error))
         {
-            Debug.LogWarning($"[GroupPresetsManager] Creating preset directory for: {preset.name}");
-            try
-            {
-                Directory.CreateDirectory(presetPath);
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[GroupPresetsManager] Failed to create directory for preset: {preset.name}. Error: {e.Message}");
-                return false;
-            }
-        }
-        
-        // Log the directory contents if it exists
-        if (Directory.Exists(presetPath))
-        {
-            try
-            {
-                string[] files = Directory.GetFiles(presetPath);
-                Debug.Log($"  Files in preset folder: {string.Join(", ", files)}");
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[GroupPresetsManager] Error listing files in preset directory: {e.Message}");
-            }
-        }
-        
-        // Check if the model file exists
-        if (!File.Exists(model1Path))
-        {
-            Debug.LogWarning($"[GroupPresetsManager] Missing required model1.glb for preset: {preset.name}. The model will need to be added manually.");
-            // We'll return true anyway and let the StaticEntitiesGroup handle the fallback
-            return true;
+            Debug.LogError($"[GroupPresetsManager] Static preset '{preset.name}' is skipped: {error}");
+            return false;
         }
 
-        // We only check if files exist, but don't load them
+        if (files.UnrecognizedFileNames.Length > 0)
+        {
+            Debug.LogWarning($"[GroupPresetsManager] Static preset '{preset.name}' has files the loader ignores: {string.Join(", ", files.UnrecognizedFileNames)}. " +
+                             $"Supported names: model1.glb, model2.glb, ..., {StaticEntityAssetFiles.BaseColorFileName}, {StaticEntityAssetFiles.NormalFileName}, " +
+                             $"{StaticEntityAssetFiles.MetallicFileName}, {StaticEntityAssetFiles.RoughnessFileName}, {StaticEntityAssetFiles.EmissionFileName}.");
+        }
+
         return true;
     }
 }

@@ -1,0 +1,9 @@
+#pragma kernel AddRunoff
+#pragma kernel RunoffFlux
+#pragma kernel RunoffWater
+#pragma kernel Exchange
+#pragma kernel Transfers
+#pragma kernel ApplyTransfers
+#pragma kernel Settle
+#pragma kernel Relax
+#include "../../Resources/Shaders/LayeredSedimentTransport.hlsl"

@@ -22,15 +22,34 @@ namespace OceanViz3
     {
         private const int InitialCapacity = 1024;
         private const int MaximumStaticCellsPerEntity = 8;
+        // Precise per-entity static hover is only queried within 10 m; indexing 20 m around the camera
+        // and refreshing every 6 m keeps plenty of margin while avoiding indexing hundreds of thousands of far entities.
+        private const float PreciseStaticIndexRadius = 20.0f;
+        private const float PreciseCameraRefreshDistance = 6.0f;
 
         private NativeParallelMultiHashMap<int, Entity> staticIndex;
         private NativeParallelMultiHashMap<int, Entity> staticPreciseIndex;
         private NativeList<EntityHoverTraversalBounds> dynamicTraversalBounds;
         private NativeList<EntityHoverTraversalBounds> staticTraversalBounds;
+
+        // Staging containers populated off the main thread in Burst so live static hover never stalls frames.
+        private NativeHashSet<StaticEntityHoverCellKey> stagingFarCells;
+        private NativeList<StaticPreciseHoverEntry> stagingPreciseEntries;
+        private NativeList<EntityHoverTraversalBounds> stagingTraversalBounds;
+
         private EntityQuery staticEntitiesQuery;
         private EntityQuery staticGroupsQuery;
+        private EntityQuery sceneDataQuery;
         private JobHandle activeReadHandle;
+        private JobHandle activeCollectHandle;
+        private JobHandle activePublishHandle;
+        private bool collectInProgress;
+        private bool publishPending;
         private int indexedStaticCount = -1;
+        private int pendingStaticCount = -1;
+        private float3 indexedCameraPosition;
+        private float3 pendingCameraPosition;
+        private bool hasIndexedCameraPosition;
         private bool staticRebuildRequested = true;
 
         public NativeParallelMultiHashMap<int, Entity> StaticIndex => staticIndex;
@@ -44,6 +63,9 @@ namespace OceanViz3
             staticPreciseIndex = new NativeParallelMultiHashMap<int, Entity>(InitialCapacity, Allocator.Persistent);
             dynamicTraversalBounds = new NativeList<EntityHoverTraversalBounds>(32, Allocator.Persistent);
             staticTraversalBounds = new NativeList<EntityHoverTraversalBounds>(32, Allocator.Persistent);
+            stagingFarCells = new NativeHashSet<StaticEntityHoverCellKey>(InitialCapacity, Allocator.Persistent);
+            stagingPreciseEntries = new NativeList<StaticPreciseHoverEntry>(InitialCapacity, Allocator.Persistent);
+            stagingTraversalBounds = new NativeList<EntityHoverTraversalBounds>(32, Allocator.Persistent);
 
             staticEntitiesQuery = GetEntityQuery(new EntityQueryDesc
             {
@@ -60,6 +82,7 @@ namespace OceanViz3
                 Options = EntityQueryOptions.IncludeDisabledEntities
             });
             staticGroupsQuery = GetEntityQuery(ComponentType.ReadOnly<StaticEntitiesGroupComponent>());
+            sceneDataQuery = GetEntityQuery(ComponentType.ReadOnly<SceneData>());
 
             if (!SystemAPI.HasSingleton<EntityHoverRequest>())
             {
@@ -93,10 +116,53 @@ namespace OceanViz3
                 return;
             }
 
+            if (collectInProgress)
+            {
+                if (!activeCollectHandle.IsCompleted)
+                {
+                    return;
+                }
+
+                activeCollectHandle.Complete();
+                activeCollectHandle = default;
+                collectInProgress = false;
+                publishPending = true;
+            }
+
+            if (publishPending)
+            {
+                if (!activePublishHandle.IsCompleted)
+                {
+                    return;
+                }
+
+                activePublishHandle.Complete();
+                PublishStagedStaticIndex();
+                indexedStaticCount = pendingStaticCount;
+                indexedCameraPosition = pendingCameraPosition;
+                hasIndexedCameraPosition = true;
+                publishPending = false;
+                return;
+            }
+
+            float3 cameraPosition = float3.zero;
+            if (sceneDataQuery.CalculateEntityCount() == 1)
+            {
+                cameraPosition = sceneDataQuery.GetSingleton<SceneData>().CameraPosition;
+            }
+
             int staticCount = staticEntitiesQuery.CalculateEntityCount();
             if (staticCount != indexedStaticCount)
             {
                 staticRebuildRequested = true;
+            }
+            else if (hasIndexedCameraPosition && staticCount > 0)
+            {
+                float refreshSq = PreciseCameraRefreshDistance * PreciseCameraRefreshDistance;
+                if (math.distancesq(indexedCameraPosition, cameraPosition) >= refreshSq)
+                {
+                    staticRebuildRequested = true;
+                }
             }
 
             if (staticRebuildRequested)
@@ -106,8 +172,7 @@ namespace OceanViz3
                     return;
                 }
 
-                RebuildStaticIndex(staticCount);
-                indexedStaticCount = staticCount;
+                ScheduleStaticIndexCollect(staticCount, cameraPosition);
                 staticRebuildRequested = false;
             }
         }
@@ -119,13 +184,18 @@ namespace OceanViz3
             for (int i = 0; i < groups.Length; i++)
             {
                 StaticEntitiesGroupComponent group = groups[i];
-                if (group.GeneratedCount != group.RequestedCount || group.StreamingRefreshRequested)
+                if (group.GeneratedCount != group.TargetSiteCount || group.StreamingRefreshRequested)
                 {
                     return false;
                 }
             }
 
             return true;
+        }
+
+        public JobHandle GetStaticIndexReadDependency()
+        {
+            return activePublishHandle;
         }
 
         public void RegisterRead(JobHandle readHandle)
@@ -140,93 +210,76 @@ namespace OceanViz3
 
         private bool TryFinishActiveRead()
         {
-            if (!activeReadHandle.IsCompleted)
+            if (!activeReadHandle.IsCompleted || !activePublishHandle.IsCompleted)
             {
                 return false;
             }
 
             activeReadHandle.Complete();
             activeReadHandle = default;
+            activePublishHandle.Complete();
+            activePublishHandle = default;
             return true;
         }
 
-        private void RebuildStaticIndex(int entityCount)
+        private void ScheduleStaticIndexCollect(int entityCount, float3 cameraPosition)
         {
-            using NativeArray<Entity> entities = staticEntitiesQuery.ToEntityArray(Allocator.Temp);
-            using NativeArray<StaticEntityHoverMember> members =
-                staticEntitiesQuery.ToComponentDataArray<StaticEntityHoverMember>(Allocator.Temp);
-            using NativeArray<LocalToWorld> transforms = staticEntitiesQuery.ToComponentDataArray<LocalToWorld>(Allocator.Temp);
+            NativeArray<Entity> entities = staticEntitiesQuery.ToEntityArray(Allocator.TempJob);
+            NativeArray<StaticEntityHoverMember> members =
+                staticEntitiesQuery.ToComponentDataArray<StaticEntityHoverMember>(Allocator.TempJob);
+            NativeArray<LocalToWorld> transforms =
+                staticEntitiesQuery.ToComponentDataArray<LocalToWorld>(Allocator.TempJob);
 
-            Assert.IsTrue(
-                entityCount <= int.MaxValue / MaximumStaticCellsPerEntity,
-                "[EntityHoverSpatialIndexSystem] Precise static hover index capacity overflow.");
-            EnsureCapacity(ref staticPreciseIndex, entityCount * MaximumStaticCellsPerEntity);
+            stagingFarCells.Clear();
+            stagingPreciseEntries.Clear();
+            stagingTraversalBounds.Clear();
+
+            var collectJob = new CollectStaticHoverIndexJob
+            {
+                Entities = entities,
+                Members = members,
+                Transforms = transforms,
+                HoverGroupLookup = GetComponentLookup<EntityHoverGroup>(true),
+                CameraPosition = cameraPosition,
+                PreciseRadius = PreciseStaticIndexRadius,
+                OccupiedGroupCells = stagingFarCells,
+                PreciseEntries = stagingPreciseEntries,
+                TraversalBounds = stagingTraversalBounds
+            };
+
+            activeCollectHandle = collectJob.Schedule(Dependency);
+            Dependency = activeCollectHandle;
+            collectInProgress = true;
+            pendingStaticCount = entityCount;
+            pendingCameraPosition = cameraPosition;
+        }
+
+        private void PublishStagedStaticIndex()
+        {
+            EnsureCapacity(ref staticIndex, stagingFarCells.Count);
+            EnsureCapacity(ref staticPreciseIndex, stagingPreciseEntries.Length);
             staticIndex.Clear();
             staticPreciseIndex.Clear();
             staticTraversalBounds.Clear();
-            using NativeParallelHashSet<StaticEntityHoverCellKey> occupiedGroupCells =
-                new NativeParallelHashSet<StaticEntityHoverCellKey>(
-                    math.max(InitialCapacity, entityCount),
-                    Allocator.Temp);
-
-            for (int i = 0; i < entities.Length; i++)
+            if (stagingTraversalBounds.Length > 0)
             {
-                Assert.IsTrue(
-                    members[i].GroupEntity != Entity.Null &&
-                    EntityManager.HasComponent<EntityHoverGroup>(members[i].GroupEntity),
-                    "[EntityHoverSpatialIndexSystem] Static entity has no valid hover group.");
-                EntityHoverGroup group = EntityManager.GetComponentData<EntityHoverGroup>(members[i].GroupEntity);
-                CalculateStaticWorldBounds(
-                    transforms[i],
-                    group,
-                    out float3 worldCenter,
-                    out float3 worldExtents);
-
-                AddFarStaticCells(
-                    occupiedGroupCells,
-                    members[i].GroupEntity,
-                    worldCenter - worldExtents,
-                    worldCenter + worldExtents,
-                    worldExtents);
-
-                int bucket = HoverSpatialIndexUtility.CalculateBucket(math.length(worldExtents));
-                float cellSize = HoverSpatialIndexUtility.GetCellSize(bucket);
-                int3 minimumCell = (int3)math.floor((worldCenter - worldExtents) / cellSize);
-                int3 maximumCell = (int3)math.floor((worldCenter + worldExtents) / cellSize);
-                int3 cellCount = maximumCell - minimumCell + 1;
-                Assert.IsTrue(
-                    cellCount.x * cellCount.y * cellCount.z <= MaximumStaticCellsPerEntity,
-                    "[EntityHoverSpatialIndexSystem] Static bounds exceed their precise size bucket.");
-                for (int z = minimumCell.z; z <= maximumCell.z; z++)
-                {
-                    for (int y = minimumCell.y; y <= maximumCell.y; y++)
-                    {
-                        for (int x = minimumCell.x; x <= maximumCell.x; x++)
-                        {
-                            int preciseKey = HoverSpatialIndexUtility.CalculateKey(bucket, new int3(x, y, z));
-                            staticPreciseIndex.Add(preciseKey, entities[i]);
-                        }
-                    }
-                }
-
-                AddOrExpandTraversalBounds(
-                    ref staticTraversalBounds,
-                    members[i].GroupEntity,
-                    worldCenter - worldExtents,
-                    worldCenter + worldExtents);
+                staticTraversalBounds.AddRange(stagingTraversalBounds.AsArray());
             }
 
-            EnsureCapacity(ref staticIndex, occupiedGroupCells.Count());
-            foreach (StaticEntityHoverCellKey occupiedGroupCell in occupiedGroupCells)
+            var publishJob = new PublishStaticHoverIndexJob
             {
-                staticIndex.Add(
-                    occupiedGroupCell.SpatialKey,
-                    occupiedGroupCell.GroupEntity);
-            }
+                OccupiedGroupCells = stagingFarCells,
+                PreciseEntries = stagingPreciseEntries,
+                StaticIndex = staticIndex,
+                StaticPreciseIndex = staticPreciseIndex
+            };
+
+            activePublishHandle = publishJob.Schedule(Dependency);
+            Dependency = activePublishHandle;
         }
 
-        private static void AddFarStaticCells(
-            NativeParallelHashSet<StaticEntityHoverCellKey> occupiedGroupCells,
+        internal static void AddFarStaticCells(
+            NativeHashSet<StaticEntityHoverCellKey> occupiedGroupCells,
             Entity groupEntity,
             float3 worldMinimum,
             float3 worldMaximum,
@@ -255,7 +308,7 @@ namespace OceanViz3
             }
         }
 
-        private static void CalculateStaticWorldBounds(
+        internal static void CalculateStaticWorldBounds(
             in LocalToWorld transform,
             in EntityHoverGroup group,
             out float3 worldCenter,
@@ -290,7 +343,7 @@ namespace OceanViz3
             }
         }
 
-        private static void AddOrExpandTraversalBounds(
+        internal static void AddOrExpandTraversalBounds(
             ref NativeList<EntityHoverTraversalBounds> bounds,
             Entity groupEntity,
             float3 minimum,
@@ -330,6 +383,8 @@ namespace OceanViz3
         protected override void OnDestroy()
         {
             activeReadHandle.Complete();
+            activeCollectHandle.Complete();
+            activePublishHandle.Complete();
             if (staticIndex.IsCreated)
             {
                 staticIndex.Dispose();
@@ -345,6 +400,120 @@ namespace OceanViz3
             if (staticTraversalBounds.IsCreated)
             {
                 staticTraversalBounds.Dispose();
+            }
+            if (stagingFarCells.IsCreated)
+            {
+                stagingFarCells.Dispose();
+            }
+            if (stagingPreciseEntries.IsCreated)
+            {
+                stagingPreciseEntries.Dispose();
+            }
+            if (stagingTraversalBounds.IsCreated)
+            {
+                stagingTraversalBounds.Dispose();
+            }
+        }
+    }
+
+    internal struct StaticPreciseHoverEntry
+    {
+        public int SpatialKey;
+        public Entity Entity;
+    }
+
+    [BurstCompile]
+    internal struct CollectStaticHoverIndexJob : IJob
+    {
+        [ReadOnly] [DeallocateOnJobCompletion] public NativeArray<Entity> Entities;
+        [ReadOnly] [DeallocateOnJobCompletion] public NativeArray<StaticEntityHoverMember> Members;
+        [ReadOnly] [DeallocateOnJobCompletion] public NativeArray<LocalToWorld> Transforms;
+        [ReadOnly] public ComponentLookup<EntityHoverGroup> HoverGroupLookup;
+        [ReadOnly] public float3 CameraPosition;
+        [ReadOnly] public float PreciseRadius;
+
+        public NativeHashSet<StaticEntityHoverCellKey> OccupiedGroupCells;
+        public NativeList<StaticPreciseHoverEntry> PreciseEntries;
+        public NativeList<EntityHoverTraversalBounds> TraversalBounds;
+
+        public void Execute()
+        {
+            for (int i = 0; i < Entities.Length; i++)
+            {
+                Entity groupEntity = Members[i].GroupEntity;
+                if (groupEntity == Entity.Null || !HoverGroupLookup.HasComponent(groupEntity))
+                {
+                    continue;
+                }
+
+                EntityHoverGroup group = HoverGroupLookup[groupEntity];
+                EntityHoverSpatialIndexSystem.CalculateStaticWorldBounds(
+                    Transforms[i],
+                    group,
+                    out float3 worldCenter,
+                    out float3 worldExtents);
+
+                EntityHoverSpatialIndexSystem.AddFarStaticCells(
+                    OccupiedGroupCells,
+                    groupEntity,
+                    worldCenter - worldExtents,
+                    worldCenter + worldExtents,
+                    worldExtents);
+
+                float maxExtent = math.length(worldExtents);
+                float preciseLimit = PreciseRadius + maxExtent;
+                if (math.distancesq(worldCenter, CameraPosition) <= preciseLimit * preciseLimit)
+                {
+                    int bucket = HoverSpatialIndexUtility.CalculateBucket(maxExtent);
+                    float cellSize = HoverSpatialIndexUtility.GetCellSize(bucket);
+                    int3 minimumCell = (int3)math.floor((worldCenter - worldExtents) / cellSize);
+                    int3 maximumCell = (int3)math.floor((worldCenter + worldExtents) / cellSize);
+                    for (int z = minimumCell.z; z <= maximumCell.z; z++)
+                    {
+                        for (int y = minimumCell.y; y <= maximumCell.y; y++)
+                        {
+                            for (int x = minimumCell.x; x <= maximumCell.x; x++)
+                            {
+                                int preciseKey = HoverSpatialIndexUtility.CalculateKey(bucket, new int3(x, y, z));
+                                PreciseEntries.Add(new StaticPreciseHoverEntry
+                                {
+                                    SpatialKey = preciseKey,
+                                    Entity = Entities[i]
+                                });
+                            }
+                        }
+                    }
+                }
+
+                EntityHoverSpatialIndexSystem.AddOrExpandTraversalBounds(
+                    ref TraversalBounds,
+                    groupEntity,
+                    worldCenter - worldExtents,
+                    worldCenter + worldExtents);
+            }
+        }
+    }
+
+    [BurstCompile]
+    internal struct PublishStaticHoverIndexJob : IJob
+    {
+        [ReadOnly] public NativeHashSet<StaticEntityHoverCellKey> OccupiedGroupCells;
+        [ReadOnly] public NativeList<StaticPreciseHoverEntry> PreciseEntries;
+
+        public NativeParallelMultiHashMap<int, Entity> StaticIndex;
+        public NativeParallelMultiHashMap<int, Entity> StaticPreciseIndex;
+
+        public void Execute()
+        {
+            foreach (StaticEntityHoverCellKey occupiedGroupCell in OccupiedGroupCells)
+            {
+                StaticIndex.Add(occupiedGroupCell.SpatialKey, occupiedGroupCell.GroupEntity);
+            }
+
+            for (int i = 0; i < PreciseEntries.Length; i++)
+            {
+                StaticPreciseHoverEntry entry = PreciseEntries[i];
+                StaticPreciseIndex.Add(entry.SpatialKey, entry.Entity);
             }
         }
     }
@@ -521,7 +690,8 @@ namespace OceanViz3
 
             JobHandle readDependency = JobHandle.CombineDependencies(
                 Dependency,
-                boidSystem.GetDynamicHoverReadDependency());
+                boidSystem.GetDynamicHoverReadDependency(),
+                indexSystem.GetStaticIndexReadDependency());
             pendingHandle = pickJob.Schedule(readDependency);
             Dependency = pendingHandle;
             indexSystem.RegisterRead(pendingHandle);

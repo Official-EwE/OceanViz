@@ -38,39 +38,29 @@ float WaterCurrentValueNoise3D(float3 p)
     return lerp(nxy0, nxy1, fade.z);
 }
 
-void SampleWaterCurrentNoise_float(float3 WorldPosition, out float Noise)
-{
-    float noiseScale = max(_WaterCurrentParams.x, 0.0001);
-    float noiseSpeed = max(_WaterCurrentParams.y, 0.0);
-    float2 direction = _WaterCurrentDirection.xz;
-    float directionLengthSquared = dot(direction, direction);
-    if (directionLengthSquared <= 0.000001)
-    {
-        direction = float2(1.0, 0.0);
-    }
-    else
-    {
-        direction *= rsqrt(directionLengthSquared);
-    }
-
-    float2 uv = WorldPosition.xz / noiseScale + direction * _WaterCurrentTime * noiseSpeed;
-    float staticStrength = max(_WaterCurrentParams.z, 0.0);
-    float enabled = step(0.5, _WaterCurrentParams.w);
-    float noiseValue = SAMPLE_TEXTURE2D_LOD(_WaterCurrentNoiseTexture, sampler_WaterCurrentNoiseTexture, frac(uv), 0.0).r;
-    Noise = 0.5 + (noiseValue - 0.5) * staticStrength * enabled;
-}
-
 void SampleWaterCurrentObjectOffset_float(float3 WorldPosition, float ObjectPositionY, float SecondaryMask, out float3 Offset)
 {
-    float noiseScale = max(_WaterCurrentParams.x, 0.0001);
-    float noiseSpeed = max(_WaterCurrentParams.y, 0.0);
-    float staticStrength = max(_WaterCurrentParams.z, 0.0);
     float enabled = step(0.5, _WaterCurrentParams.w);
+    float staticStrength = max(_WaterCurrentParams.z, 0.0);
+    float rigidityInfluence = saturate(_WaterCurrentMeshBoundsY.z);
+    if (enabled < 0.5 || staticStrength <= 0.0001 || rigidityInfluence <= 0.0001)
+    {
+        Offset = float3(0.0, 0.0, 0.0);
+        return;
+    }
+
     float meshMinY = _WaterCurrentMeshBoundsY.x;
     float meshHeight = max(_WaterCurrentMeshBoundsY.y, 0.0001);
-    float rigidityInfluence = saturate(_WaterCurrentMeshBoundsY.z);
-    float meshLargestDimension = max(_WaterCurrentMeshBoundsY.w, meshHeight);
     float heightInfluence = saturate((ObjectPositionY - meshMinY) / meshHeight);
+    if (heightInfluence <= 0.0001)
+    {
+        Offset = float3(0.0, 0.0, 0.0);
+        return;
+    }
+
+    float noiseScale = max(_WaterCurrentParams.x, 0.0001);
+    float noiseSpeed = max(_WaterCurrentParams.y, 0.0);
+    float meshLargestDimension = max(_WaterCurrentMeshBoundsY.w, meshHeight);
     float longPlantDamping = max(_WaterCurrentStaticParams.x, 0.0);
     float longPlantReferenceHeight = max(_WaterCurrentStaticParams.y, 0.0001);
     float objectScaleX = length(TransformObjectToWorldDir(float3(1.0, 0.0, 0.0), false));
@@ -96,19 +86,30 @@ void SampleWaterCurrentObjectOffset_float(float3 WorldPosition, float ObjectPosi
     float2 uv = WorldPosition.xz / noiseScale + direction * _WaterCurrentTime * noiseSpeed;
     float noiseValue = SAMPLE_TEXTURE2D_LOD(_WaterCurrentNoiseTexture, sampler_WaterCurrentNoiseTexture, frac(uv), 0.0).r;
     float signedForce = (noiseValue - 0.5) * 2.0;
-    float secondaryNoiseScale = max(_WaterCurrentSecondaryParams.x, 0.0001);
-    float secondaryNoiseSpeed = max(_WaterCurrentSecondaryParams.y, 0.0);
+
+    // Skip expensive 8-hash 3D secondary flutter noise when masked off or too far from the camera to resolve.
+    float combinedSignedForce = signedForce;
     float secondaryNoiseStrength = max(_WaterCurrentSecondaryParams.z, 0.0);
-    float secondaryNoiseSeed = _WaterCurrentSecondaryParams.w;
-    float3 secondarySeedOffset = float3(
-        secondaryNoiseSeed * 0.754877666,
-        secondaryNoiseSeed * 0.569840296,
-        secondaryNoiseSeed * 0.411840296);
-    float3 secondaryScrollDirection = normalize(float3(direction.x, 0.37, direction.y));
-    float3 secondaryNoisePosition = (WorldPosition / secondaryNoiseScale) + secondaryScrollDirection * _WaterCurrentTime * secondaryNoiseSpeed + secondarySeedOffset;
-    float secondaryNoiseValue = WaterCurrentValueNoise3D(secondaryNoisePosition);
-    float secondarySignedForce = (secondaryNoiseValue - 0.5) * 2.0 * saturate(SecondaryMask);
-    float combinedSignedForce = signedForce + secondarySignedForce * secondaryNoiseStrength;
+    float clampedSecondaryMask = saturate(SecondaryMask);
+    float3 toCamera = WorldPosition - _WorldSpaceCameraPos;
+    float distanceToCameraSq = dot(toCamera, toCamera);
+    if (clampedSecondaryMask > 0.0001 && secondaryNoiseStrength > 0.0001 && distanceToCameraSq < 900.0)
+    {
+        float secondaryNoiseScale = max(_WaterCurrentSecondaryParams.x, 0.0001);
+        float secondaryNoiseSpeed = max(_WaterCurrentSecondaryParams.y, 0.0);
+        float secondaryNoiseSeed = _WaterCurrentSecondaryParams.w;
+        float3 secondarySeedOffset = float3(
+            secondaryNoiseSeed * 0.754877666,
+            secondaryNoiseSeed * 0.569840296,
+            secondaryNoiseSeed * 0.411840296);
+        float3 secondaryScrollDirection = normalize(float3(direction.x, 0.37, direction.y));
+        float3 secondaryNoisePosition = (WorldPosition / secondaryNoiseScale) + secondaryScrollDirection * _WaterCurrentTime * secondaryNoiseSpeed + secondarySeedOffset;
+        float secondaryNoiseValue = WaterCurrentValueNoise3D(secondaryNoisePosition);
+        float secondaryFade = saturate((30.0 - sqrt(distanceToCameraSq)) * 0.125);
+        float secondarySignedForce = (secondaryNoiseValue - 0.5) * 2.0 * clampedSecondaryMask * secondaryFade;
+        combinedSignedForce += secondarySignedForce * secondaryNoiseStrength;
+    }
+
     float3 worldOffset = float3(direction.x, 0.0, direction.y) * combinedSignedForce * staticStrength * rigidityInfluence * heightInfluence * meshLengthInfluence * enabled;
     Offset = TransformWorldToObjectDir(worldOffset, false);
 }

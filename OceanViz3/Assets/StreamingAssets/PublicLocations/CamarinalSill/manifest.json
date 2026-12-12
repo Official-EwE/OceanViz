@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "identifier": "camarinal-sill-emodnet-2024",
+  "displayName": "Camarinal Sill, Strait of Gibraltar",
+  "rows": 89,
+  "columns": 109,
+  "minimumEastMetres": -5080.06154885513,
+  "minimumNorthMetres": -5087.836520463797,
+  "eastSpacingMetres": 94.05431290926299,
+  "northSpacingMetres": 115.58011177779554,
+  "centerLongitude": -5.7828,
+  "centerLatitude": 35.887,
+  "verticalDatum": "Lowest Astronomical Tide (LAT)",
+  "attribution": "EMODnet DTM 2024 (from the EMODnet Bathymetry WCS, no interpolation flags); EMODnet Geology / GTK.",
+  "substrateReferences": [
+    "MESHATLANTIC Project. 2014. J.L. Sanz. IEO",
+    "Medialdea, T., Somoza, L., Gonz\u00e1lez, F.J. (Eds) Geological Atlas of the Spanish Continental Margin. 2022. Instituto Geol\u00f3gico y Minero de Espa\u00f1a. ISBN: 978-84-9138-114-3"
+  ],
+  "substrateDataset": "EMODnet Geology WFS seabed_substrate_250k",
+  "substrateAccessComments": [],
+  "sourceUrls": [
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=emodnet__mean",
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&format=application%2Fgml%2Bxml&subset=Lat(35.840994304556354,35.93300569544365)&subset=Long(-5.839340845813996,-5.726259154186004)",
+    "https://drive.emodnet-geology.eu/geoserver/gtk/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=gtk%3Aseabed_substrate_250k&bbox=-5.838299179147329%2C35.84203597122302%2C-5.727300820852671%2C35.93196402877698%2CEPSG%3A4326&srsName=EPSG%3A4326&outputFormat=application%2Fjson&maxFeatures=5000"
+  ],
+  "sourceResponseSha256": [
+    "a1e5424189420c6b0278c251516c1e88aab4c45077b22c80cbaf199cca251ff1",
+    "ce2ea5a9119718e6be535aaa637af491189e4c92d12a6b19316d103ef3c77906",
+    "3dc77f0cc3e11dff6912ce99b7f86bd4543c979a0b3c76a0fd08847813a67a59"
+  ],
+  "retrievedUtc": "2026-12-01T19:58:14.315835+00:00",
+  "layout": "little-endian float32 elevation; uint8 substrate/interpolation; row-major south to north, west to east"
+}

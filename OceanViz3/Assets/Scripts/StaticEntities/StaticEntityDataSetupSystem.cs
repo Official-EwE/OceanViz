@@ -5,58 +5,158 @@ using UnityEngine;
 using Unity.Burst;
 using System.Collections.Generic;
 using System.Linq;
-using Unity.Transforms;
 using System;
 
 namespace OceanViz3
 {
     /// <summary>
-    /// Owns immutable terrain height and flora splatmap data for every location visited during this app session.
-    /// Location loading prepares this cache before entity groups are allowed to spawn.
+    /// Owns immutable terrain height data and the static placement field for every location visited during
+    /// this app session. Location loading prepares this cache before entity groups are allowed to spawn.
+    /// Both cover the location's static placement area (its main terrain, plus the surrounding detailed tiles in
+    /// procedural locations). Per-species suitability summaries and spawn maps are built on first use and kept with
+    /// their location.
     /// </summary>
     public sealed class StaticEntityLocationDataCache : IDisposable
     {
-        public readonly struct SplatmapData
+        public sealed class LocationData : IDisposable
         {
-            public readonly BlobAssetReference<ByteBlob> BlobRef;
-            public readonly int Width;
-            public readonly int Height;
-            public readonly int FallbackIndex;
+            private const string AnySubmergedSeabedKey = "<any submerged seabed>";
 
-            public SplatmapData(
-                BlobAssetReference<ByteBlob> blobRef,
-                int width,
-                int height,
-                int fallbackIndex)
-            {
-                BlobRef = blobRef;
-                Width = width;
-                Height = height;
-                FallbackIndex = fallbackIndex;
-            }
-        }
-
-        public sealed class LocationData
-        {
+            /// <summary>Joined normalized heights of the whole placement area.</summary>
             public readonly BlobAssetReference<FloatBlob> HeightmapBlobRef;
-            public readonly int HeightmapWidth;
-            public readonly int HeightmapHeight;
-            public readonly Dictionary<string, SplatmapData> Splatmaps;
+            public readonly int HeightmapResolution;
+            /// <summary>South-west corner of the placement area; Y is the terrain base height.</summary>
+            public readonly float3 AreaOrigin;
+            public readonly float AreaSize;
+            public readonly float AreaVerticalSize;
+            public readonly StaticEntityPlacementField PlacementField;
+            private readonly Dictionary<string, StaticEntityPlacementSummary> summaries =
+                new Dictionary<string, StaticEntityPlacementSummary>();
+            private readonly Dictionary<string, StaticEntityPlacementMap> maps =
+                new Dictionary<string, StaticEntityPlacementMap>();
 
             public LocationData(
                 BlobAssetReference<FloatBlob> heightmapBlobRef,
-                int heightmapWidth,
-                int heightmapHeight,
-                Dictionary<string, SplatmapData> splatmaps)
+                StaticEntityPlacementArea area,
+                StaticEntityPlacementField placementField)
             {
+                Debug.Assert(area != null && placementField != null, "Location data requires its placement area and field.");
                 HeightmapBlobRef = heightmapBlobRef;
-                HeightmapWidth = heightmapWidth;
-                HeightmapHeight = heightmapHeight;
-                Splatmaps = splatmaps;
+                HeightmapResolution = area.HeightmapResolution;
+                AreaOrigin = area.Origin;
+                AreaSize = area.Size;
+                AreaVerticalSize = area.VerticalSize;
+                PlacementField = placementField;
+            }
+
+            public StaticEntityPlacementSummary GetSummary(StaticEntityPlacementRules rules)
+            {
+                Debug.Assert(rules != null && rules.IsDefined, "Placement summaries require defined seabed rules.");
+                string key = rules.GetCacheKey();
+                if (maps.TryGetValue(key, out StaticEntityPlacementMap map))
+                {
+                    return map.Summary;
+                }
+                if (!summaries.TryGetValue(key, out StaticEntityPlacementSummary summary))
+                {
+                    summary = PlacementField.Summarize(rules.ToRuleData());
+                    summaries.Add(key, summary);
+                }
+                return summary;
+            }
+
+            /// <param name="reach">
+            /// Metres beyond the playable tile that may receive sites, normally the species' streaming distance:
+            /// the camera stays on the playable tile, so sites farther out could never be shown.
+            /// </param>
+            public StaticEntityPlacementMap GetMap(StaticEntityPlacementRules rules, float reach)
+            {
+                Debug.Assert(rules != null && rules.IsDefined, "Placement maps require defined seabed rules.");
+                Debug.Assert(reach >= 0.0f, "Placement reach cannot be negative.");
+                // Whole metres keep species with nearly equal streaming distances on one cached map.
+                float roundedReach = math.ceil(reach);
+                StaticEntityPlacementRuleData ruleData = rules.ToRuleData();
+                ruleData.Reach = roundedReach;
+                return GetMap(rules.GetCacheKey() + "|reach " + roundedReach, ruleData);
+            }
+
+            /// <summary>
+            /// Map of every submerged seabed cell of the playable tile, used when an inspected species must appear
+            /// regardless of its rules; the Asset Browser camera follows it there.
+            /// </summary>
+            public StaticEntityPlacementMap GetAnySubmergedSeabedMap()
+            {
+                return GetMap(AnySubmergedSeabedKey, StaticEntityPlacementRuleData.CreateAnySubmergedSeabed());
+            }
+
+            private StaticEntityPlacementMap GetMap(string key, StaticEntityPlacementRuleData ruleData)
+            {
+                if (!maps.TryGetValue(key, out StaticEntityPlacementMap map))
+                {
+                    map = PlacementField.BuildMap(ruleData);
+                    maps.Add(key, map);
+                }
+                return map;
+            }
+
+            /// <summary>
+            /// Whether a species can spawn here: enough suitable seabed for its placement rules, or a loaded mesh
+            /// habitat named by the preset. Otherwise reports the main missing need for the species list.
+            /// </summary>
+            public StaticSpeciesAvailability GetSpeciesAvailability(StaticEntityPreset preset, HashSet<string> availableMeshHabitatNames)
+            {
+                Debug.Assert(preset != null, "Species availability requires a preset.");
+                Debug.Assert(availableMeshHabitatNames != null, "Species availability requires the loaded mesh habitat names.");
+                bool hasMeshHabitat = false;
+                if (preset.habitats != null)
+                {
+                    foreach (string habitatName in preset.habitats)
+                    {
+                        if (!string.IsNullOrEmpty(habitatName) && availableMeshHabitatNames.Contains(habitatName))
+                        {
+                            hasMeshHabitat = true;
+                        }
+                    }
+                }
+
+                if (preset.HasSeabedPlacement)
+                {
+                    StaticEntityPlacementSummary summary = GetSummary(preset.placement);
+                    if (summary.SuitableArea >= StaticEntityPlacementField.MinimumSuitableAreaSquareMetres || hasMeshHabitat)
+                    {
+                        return StaticSpeciesAvailability.Available();
+                    }
+                    return StaticSpeciesAvailability.Unavailable(PlacementField.DescribeMissingHabitat(preset.placement, summary));
+                }
+
+                if (hasMeshHabitat)
+                {
+                    return StaticSpeciesAvailability.Available();
+                }
+                return StaticSpeciesAvailability.Unavailable("no " + string.Join(" or ", preset.habitats) + " habitat here");
+            }
+
+            public void Dispose()
+            {
+                if (HeightmapBlobRef.IsCreated)
+                {
+                    HeightmapBlobRef.Dispose();
+                }
+                foreach (StaticEntityPlacementMap map in maps.Values)
+                {
+                    if (map.CumulativeWeights.IsCreated)
+                    {
+                        map.CumulativeWeights.Dispose();
+                    }
+                }
+                maps.Clear();
+                summaries.Clear();
+                PlacementField.Dispose();
             }
         }
 
         private readonly Dictionary<string, LocationData> locations = new Dictionary<string, LocationData>();
+        private SeabedMaterialCatalog materialCatalog;
         private bool isDisposed;
 
         public void Prepare(LocationScript locationScript)
@@ -71,85 +171,46 @@ namespace OceanViz3
                 return;
             }
 
-            Terrain terrain = locationScript.GetTerrain();
-            Debug.Assert(terrain != null, "Static entity location data preparation requires a Terrain.");
-            Debug.Assert(terrain.terrainData != null, "Static entity location data preparation requires TerrainData.");
-
-            TerrainData terrainData = terrain.terrainData;
-            int heightmapResolution = terrainData.heightmapResolution;
-            float[,] heightmapData = terrainData.GetHeights(0, 0, heightmapResolution, heightmapResolution);
+            System.Diagnostics.Stopwatch stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            StaticEntityPlacementArea area = StaticEntityPlacementArea.FromTerrains(locationScript.GetStaticPlacementTerrains());
             BlobAssetReference<FloatBlob> heightmapBlobRef;
             using (var blobBuilder = new BlobBuilder(Allocator.Temp))
             {
                 ref FloatBlob heightmapBlobAsset = ref blobBuilder.ConstructRoot<FloatBlob>();
-                int length = heightmapResolution * heightmapResolution;
-                BlobBuilderArray<float> heightmapArrayBuilder = blobBuilder.Allocate(ref heightmapBlobAsset.Values, length);
-                for (int y = 0; y < heightmapResolution; y++)
+                BlobBuilderArray<float> heightmapArrayBuilder =
+                    blobBuilder.Allocate(ref heightmapBlobAsset.Values, area.NormalizedHeights.Length);
+                for (int i = 0; i < area.NormalizedHeights.Length; i++)
                 {
-                    for (int x = 0; x < heightmapResolution; x++)
-                    {
-                        heightmapArrayBuilder[y * heightmapResolution + x] = heightmapData[y, x];
-                    }
+                    heightmapArrayBuilder[i] = area.NormalizedHeights[i];
                 }
                 heightmapBlobRef = blobBuilder.CreateBlobAssetReference<FloatBlob>(Allocator.Persistent);
             }
 
-            Dictionary<string, SplatmapData> splatmaps = new Dictionary<string, SplatmapData>();
-            foreach (FloraHabitatPreset habitatPreset in locationScript.habitatPresets)
+            List<Texture2D> placementMasks = new List<Texture2D>();
+            foreach (TerrainPlacementMask placementMask in locationScript.placementMasks)
             {
-                if (string.IsNullOrEmpty(habitatPreset.name))
+                if (placementMask.splatmap == null)
                 {
-                    Debug.LogError("[StaticEntityLocationDataCache] A flora habitat in " + locationKey + " has no name.");
+                    Debug.LogError("[StaticEntityLocationDataCache] Placement mask '" + placementMask.name + "' in " +
+                                   locationKey + " has no texture and is ignored.");
                     continue;
                 }
-
-                Texture2D texture = habitatPreset.splatmap;
-                if (texture == null)
-                {
-                    continue;
-                }
-                if (!texture.isReadable)
-                {
-                    Debug.LogError("[StaticEntityLocationDataCache] Splatmap texture '" + texture.name +
-                                   "' for habitat '" + habitatPreset.name + "' is not readable.");
-                    continue;
-                }
-                if (splatmaps.ContainsKey(habitatPreset.name))
-                {
-                    Debug.LogError("[StaticEntityLocationDataCache] Duplicate flora habitat '" + habitatPreset.name +
-                                   "' in " + locationKey + ".");
-                    continue;
-                }
-
-                Color32[] pixels = texture.GetPixels32();
-                int fallbackIndex = -1;
-                BlobAssetReference<ByteBlob> splatmapBlobRef;
-                using (var blobBuilder = new BlobBuilder(Allocator.Temp))
-                {
-                    ref ByteBlob splatmapBlobAsset = ref blobBuilder.ConstructRoot<ByteBlob>();
-                    BlobBuilderArray<byte> splatmapArrayBuilder = blobBuilder.Allocate(ref splatmapBlobAsset.Values, pixels.Length);
-                    for (int i = 0; i < pixels.Length; i++)
-                    {
-                        byte habitatWeight = pixels[i].g;
-                        splatmapArrayBuilder[i] = habitatWeight;
-                        if (fallbackIndex < 0 && habitatWeight >= 3)
-                        {
-                            fallbackIndex = i;
-                        }
-                    }
-                    splatmapBlobRef = blobBuilder.CreateBlobAssetReference<ByteBlob>(Allocator.Persistent);
-                }
-
-                splatmaps.Add(
-                    habitatPreset.name,
-                    new SplatmapData(splatmapBlobRef, texture.width, texture.height, fallbackIndex));
+                placementMasks.Add(placementMask.splatmap);
             }
 
-            locations.Add(
-                locationKey,
-                new LocationData(heightmapBlobRef, heightmapResolution, heightmapResolution, splatmaps));
-            Debug.Log("[StaticEntityLocationDataCache] Prepared " + locationKey + " with " + splatmaps.Count +
-                      " flora splatmap(s) before static entity spawning.");
+            if (materialCatalog == null)
+            {
+                materialCatalog = SeabedMaterialCatalog.Load();
+            }
+            StaticEntityPlacementField placementField = StaticEntityPlacementField.Build(
+                area, placementMasks, materialCatalog, locationKey);
+
+            locations.Add(locationKey, new LocationData(heightmapBlobRef, area, placementField));
+            Debug.Log("[StaticEntityLocationDataCache] Prepared " + locationKey + " in " + stopwatch.ElapsedMilliseconds +
+                      " ms: " + area.TilesPerSide + "x" + area.TilesPerSide + " terrain tile(s), a " + placementField.Resolution +
+                      " cell placement field, " + placementMasks.Count + " placement mask(s), playable seabed depth " +
+                      placementField.MinimumSubmergedDepth.ToString("F1") + "-" +
+                      placementField.MaximumSubmergedDepth.ToString("F1") + " m.");
         }
 
         public LocationData GetPrepared(LocationScript locationScript)
@@ -163,6 +224,26 @@ namespace OceanViz3
             return locationData;
         }
 
+        public bool TryGetPrepared(LocationScript locationScript, out LocationData locationData)
+        {
+            Debug.Assert(!isDisposed, "Static entity location data cannot be read after its cache is disposed.");
+            return locations.TryGetValue(GetLocationKey(locationScript), out locationData);
+        }
+
+        public void Remove(LocationScript locationScript)
+        {
+            Debug.Assert(!isDisposed, "Static entity location data cannot be removed after its cache is disposed.");
+            Debug.Assert(locationScript != null, "A LocationScript is required to remove cached static entity data.");
+            string locationKey = GetLocationKey(locationScript);
+            if (!locations.TryGetValue(locationKey, out LocationData locationData))
+            {
+                return;
+            }
+
+            locationData.Dispose();
+            locations.Remove(locationKey);
+        }
+
         public void Dispose()
         {
             if (isDisposed)
@@ -172,17 +253,7 @@ namespace OceanViz3
 
             foreach (LocationData locationData in locations.Values)
             {
-                if (locationData.HeightmapBlobRef.IsCreated)
-                {
-                    locationData.HeightmapBlobRef.Dispose();
-                }
-                foreach (SplatmapData splatmapData in locationData.Splatmaps.Values)
-                {
-                    if (splatmapData.BlobRef.IsCreated)
-                    {
-                        splatmapData.BlobRef.Dispose();
-                    }
-                }
+                locationData.Dispose();
             }
             locations.Clear();
             isDisposed = true;
@@ -191,6 +262,11 @@ namespace OceanViz3
         private static string GetLocationKey(LocationScript locationScript)
         {
             Debug.Assert(locationScript != null, "A LocationScript is required to identify cached static entity data.");
+            if (!string.IsNullOrEmpty(locationScript.RuntimeLocationId))
+            {
+                return locationScript.RuntimeLocationId;
+            }
+
             string scenePath = locationScript.gameObject.scene.path;
             Debug.Assert(!string.IsNullOrEmpty(scenePath), "Static entity location data requires a saved scene path.");
             return scenePath;
@@ -208,9 +284,8 @@ namespace OceanViz3
     }
 
     /// <summary>
-    /// System responsible for gathering terrain/splatmap/noise data for StaticEntityGroups
-    /// and storing it efficiently (e.g., in BlobAssets) within the StaticEntitiesGroupComponent.
-    /// Also associates mesh habitats with static entity groups based on matching habitat names.
+    /// Prepares each new StaticEntitiesGroup for spawning: terrain dimensions, the species' seabed placement map
+    /// from the location cache, patch noise, and mesh habitats matched by the preset's habitat names.
     /// Runs before StaticEntitySpawnSystem.
     /// </summary>
     [UpdateInGroup(typeof(SimulationSystemGroup))]
@@ -219,6 +294,8 @@ namespace OceanViz3
     [RequireMatchingQueriesForUpdate]
     public partial struct StaticEntityDataSetupSystem : ISystem
     {
+        private const float AnySeabedPatchSize = 6.0f;
+
         private EntityQuery groupsNeedingSetupQuery;
         private EntityQuery meshHabitatsQuery;
         private BufferLookup<MeshHabitatEntityRef> meshHabitatBufferLookup;
@@ -230,273 +307,226 @@ namespace OceanViz3
                 .WithAllRW<StaticEntitiesGroupComponent>()
                 .WithNone<SpawnDataReadyTag>() // Use a tag to mark completion
                 .Build();
-                
+
             // Query for *processed* mesh habitats
             meshHabitatsQuery = SystemAPI.QueryBuilder()
                 .WithAll<MeshHabitatComponent, MeshHabitatProcessedTag, MeshHabitatBlobRef>()
                 .Build();
             meshHabitatBufferLookup = state.GetBufferLookup<MeshHabitatEntityRef>(false);
-                
-            state.RequireForUpdate(groupsNeedingSetupQuery);
-            // No need to require meshHabitatsQuery here, as we check its length later
-            // state.RequireForUpdate(meshHabitatsQuery); 
-            Debug.Log("[StaticEntityDataSetupSystem] OnCreate completed.");
-        }
 
-        [BurstCompile]
-        public void OnDestroy(ref SystemState state)
-        {
-            Debug.Log("[StaticEntityDataSetupSystem] OnDestroy called.");
+            state.RequireForUpdate(groupsNeedingSetupQuery);
+            state.RequireForUpdate<SceneData>();
         }
 
         public void OnUpdate(ref SystemState state)
         {
-            Debug.Log("[StaticEntityDataSetupSystem] OnUpdate Start"); // Log system start
-
             var ecb = SystemAPI.GetSingleton<EndSimulationEntityCommandBufferSystem.Singleton>().CreateCommandBuffer(state.WorldUnmanaged);
             meshHabitatBufferLookup.Update(ref state);
 
-            // --- Find Main Scene/Location --- 
             GameObject mainSceneObj = GameObject.Find("MainSceneScript");
-            if (mainSceneObj == null) 
+            if (mainSceneObj == null)
             {
                 Debug.LogError("[StaticEntityDataSetupSystem] MainSceneScript GameObject not found. Exiting OnUpdate.");
-                return; 
+                return;
             }
             MainScene mainScene = mainSceneObj.GetComponent<MainScene>();
-            if (mainScene == null) 
+            if (mainScene == null)
             {
-                 Debug.LogError("[StaticEntityDataSetupSystem] MainScene component not found. Exiting OnUpdate.");
-                 return;
+                Debug.LogError("[StaticEntityDataSetupSystem] MainScene component not found. Exiting OnUpdate.");
+                return;
             }
             if (mainScene.currentLocationScript == null)
             {
-                 Debug.LogWarning("[StaticEntityDataSetupSystem] MainScene.currentLocationScript is null. Waiting for location to load? Exiting OnUpdate.");
-                 return; // Might be between location loads
+                Debug.LogWarning("[StaticEntityDataSetupSystem] MainScene.currentLocationScript is null. Waiting for location to load? Exiting OnUpdate.");
+                return; // Might be between location loads
             }
             LocationScript locationScript = mainScene.currentLocationScript;
             StaticEntityLocationDataCache.LocationData cachedLocationData =
                 mainScene.StaticEntityLocationCache.GetPrepared(locationScript);
-            Terrain terrain = locationScript.GetTerrain();
-            if (terrain == null) 
-            {
-                 Debug.LogError("[StaticEntityDataSetupSystem] LocationScript.GetTerrain() returned null. Exiting OnUpdate.");
-                 return;
-            }
-            if (terrain.terrainData == null)
-            {
-                 Debug.LogError("[StaticEntityDataSetupSystem] Terrain.terrainData is null. Exiting OnUpdate.");
-                 return;
-            }
-            Debug.Log("[StaticEntityDataSetupSystem] Found MainScene, LocationScript, and Terrain.");
+            StaticEntityPlacementField placementField = cachedLocationData.PlacementField;
+            SceneData sceneData = SystemAPI.GetSingleton<SceneData>();
 
-            // --- Gather Static Terrain Data --- 
-            TerrainData terrainData = terrain.terrainData;
-            float terrainSize = terrainData.size.x; 
-            float terrainHeight = terrainData.size.y;
-            float terrainOffsetX = terrain.transform.position.x;
-            float terrainOffsetY = terrain.transform.position.y;
-            float terrainOffsetZ = terrain.transform.position.z;
-
-            // --- Mesh Habitat Lookup Preparation ---
             var allMeshHabitatEntities = meshHabitatsQuery.ToEntityArray(Allocator.Temp);
             var allMeshHabitatComponents = meshHabitatsQuery.ToComponentDataArray<MeshHabitatComponent>(Allocator.Temp);
-            Debug.Log($"[StaticEntityDataSetupSystem] Found {allMeshHabitatEntities.Length} processed mesh habitat entities.");
 
-            // --- Base Noise Settings --- 
             float3 baseNoiseOffset = new float3(123.45f, 678.90f, 111.22f);
-            float defaultNoiseScale = 6.0f;
 
-            // Process each group needing setup
-            int groupsFound = 0;
             foreach (var (groupComponentRW, entity) in SystemAPI.Query<RefRW<StaticEntitiesGroupComponent>>()
                          .WithNone<SpawnDataReadyTag>()
                          .WithEntityAccess())
             {
-                groupsFound++;
                 ref var groupComponent = ref groupComponentRW.ValueRW;
                 int currentGroupId = groupComponent.StaticEntitiesGroupId;
-                Debug.Log($"[StaticEntityDataSetupSystem] ---------- Processing Group {currentGroupId} (Entity: {entity}) ----------");
 
-                // --- Assign Terrain Data --- 
-                groupComponent.TerrainSize = terrainSize;
-                groupComponent.TerrainHeight = terrainHeight;
-                groupComponent.TerrainOffsetX = terrainOffsetX;
-                groupComponent.TerrainOffsetY = terrainOffsetY;
-                groupComponent.TerrainOffsetZ = terrainOffsetZ;
-                groupComponent.HeightmapWidth = cachedLocationData.HeightmapWidth;
-                groupComponent.HeightmapHeight = cachedLocationData.HeightmapHeight;
+                // The group entity exists before its async load registers the managed group; set it up once registered.
+                StaticEntitiesGroup staticGroupMono = FindGroup(mainScene, currentGroupId);
+                if (staticGroupMono == null)
+                {
+                    continue;
+                }
+                Debug.Assert(staticGroupMono.staticEntityPreset != null,
+                    "[StaticEntityDataSetupSystem] Static group " + currentGroupId + " requires its preset.");
+                StaticEntityPreset preset = staticGroupMono.staticEntityPreset;
+
+                groupComponent.TerrainSize = cachedLocationData.AreaSize;
+                groupComponent.TerrainHeight = cachedLocationData.AreaVerticalSize;
+                groupComponent.TerrainOffsetX = cachedLocationData.AreaOrigin.x;
+                groupComponent.TerrainOffsetY = cachedLocationData.AreaOrigin.y;
+                groupComponent.TerrainOffsetZ = cachedLocationData.AreaOrigin.z;
+                groupComponent.HeightmapWidth = cachedLocationData.HeightmapResolution;
+                groupComponent.HeightmapHeight = cachedLocationData.HeightmapResolution;
                 groupComponent.HeightmapDataBlobRef = cachedLocationData.HeightmapBlobRef;
-                Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Assigned cached terrain data and heightmap blob (IsCreated={cachedLocationData.HeightmapBlobRef.IsCreated})");
-                
-                // --- Get Habitat Info & Scale --- 
+
+                groupComponent.MinScale = preset.minScale;
+                groupComponent.MaxScale = preset.maxScale;
+                groupComponent.Rigidity = preset.rigidity;
+
+                // --- Mesh habitats named by the preset (or its override) ---
                 var groupHabitatsBuffer = SystemAPI.GetBuffer<StaticEntityHabitat>(entity);
                 var groupHabitats = new NativeHashSet<FixedString64Bytes>(groupHabitatsBuffer.Length, Allocator.Temp);
                 foreach (var h in groupHabitatsBuffer)
                 {
                     groupHabitats.Add(h.Name);
                 }
-                
-                // Find the StaticEntitiesGroup MonoBehaviour in either Simulation or Asset Browser mode
-                StaticEntitiesGroup staticGroupMono = null;
-                if (mainScene.simulationModeManager != null)
-                {
-                    staticGroupMono = mainScene.simulationModeManager.staticEntitiesGroups.FirstOrDefault(g => g != null && g.StaticEntitiesGroupId == currentGroupId);
-                }
 
-                if (staticGroupMono == null && mainScene.assetBrowserModeManager != null)
-                {
-                    var assetBrowserGroup = mainScene.assetBrowserModeManager.GetCurrentStaticGroup();
-                    if (assetBrowserGroup != null && assetBrowserGroup.StaticEntitiesGroupId == currentGroupId)
-                    {
-                        staticGroupMono = assetBrowserGroup;
-                    }
-                }
-                
-                if (staticGroupMono != null && staticGroupMono.staticEntityPreset != null)
-                {
-                    groupComponent.MinScale = staticGroupMono.staticEntityPreset.minScale > 0 ? staticGroupMono.staticEntityPreset.minScale : 0.8f;
-                    groupComponent.MaxScale = staticGroupMono.staticEntityPreset.maxScale > 0 ? staticGroupMono.staticEntityPreset.maxScale : 1.2f;
-                    groupComponent.Rigidity = staticGroupMono.staticEntityPreset.rigidity; // Rigidity from 0 to 1
-                    Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Found MonoBehaviour. Scale={groupComponent.MinScale:F2}-{groupComponent.MaxScale:F2}, Rigidity={groupComponent.Rigidity:F2}");
-                }
-                else
-                {
-                    Debug.LogWarning($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Could not find StaticEntitiesGroup MonoBehaviour. Using default scale/rigidity.");
-                    groupComponent.MinScale = 0.8f;
-                    groupComponent.MaxScale = 1.2f;
-                    groupComponent.Rigidity = 0.5f; // Default rigidity value
-                }
-
-                // --- Noise Setup --- 
-                groupComponent.NoiseScale = defaultNoiseScale;
-                groupComponent.GroupNoiseOffset = baseNoiseOffset + new float3(currentGroupId * 13.7f, currentGroupId * 29.1f, currentGroupId * 43.3f);
-                Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Set noise parameters (Scale={groupComponent.NoiseScale:F1})");
-
-                // --- Splatmap Setup --- 
-                BlobAssetReference<ByteBlob> splatmapBlobRef = BlobAssetReference<ByteBlob>.Null;
-                bool useSplatmap = false;
-                int splatmapWidth = 0;
-                int splatmapHeight = 0;
-                int fallbackSplatmapIndex = -1;
-                
-                string foundSplatmapHabitat = string.Empty;
-                StaticEntityLocationDataCache.SplatmapData cachedSplatmapData = default;
-
-                foreach (StaticEntityHabitat habitat in groupHabitatsBuffer)
-                {
-                    string habitatName = habitat.Name.ToString();
-                    if (cachedLocationData.Splatmaps.TryGetValue(habitatName, out cachedSplatmapData))
-                    {
-                        foundSplatmapHabitat = habitatName;
-                        break;
-                    }
-                }
-
-                if (!string.IsNullOrEmpty(foundSplatmapHabitat))
-                {
-                    useSplatmap = true;
-                    splatmapWidth = cachedSplatmapData.Width;
-                    splatmapHeight = cachedSplatmapData.Height;
-                    fallbackSplatmapIndex = cachedSplatmapData.FallbackIndex;
-                    splatmapBlobRef = cachedSplatmapData.BlobRef;
-                    Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Reusing cached splatmap for habitat '{foundSplatmapHabitat}'.");
-                }
-                else
-                {
-                    Debug.LogWarning($"[StaticEntityDataSetupSystem] Group {currentGroupId}: No matching splatmap texture found for any of its habitats.");
-                }
-
-                groupComponent.UseSplatmap = useSplatmap;
-                groupComponent.SplatmapWidth = splatmapWidth;
-                groupComponent.SplatmapHeight = splatmapHeight;
-                groupComponent.SplatmapDataBlobRef = splatmapBlobRef;
-                groupComponent.FallbackSplatmapIndex = fallbackSplatmapIndex;
-                Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Splatmap setup complete (UseSplatmap={useSplatmap}, BlobCreated={splatmapBlobRef.IsCreated})");
-
-                // --- Mesh Habitat Matching --- 
                 bool useMeshHabitats = false;
-                int addedMeshCount = 0;
                 if (groupHabitats.Count > 0 && allMeshHabitatEntities.Length > 0)
                 {
-                    if (meshHabitatBufferLookup.HasBuffer(entity))
+                    Debug.Assert(meshHabitatBufferLookup.HasBuffer(entity),
+                        "[StaticEntityDataSetupSystem] Static groups require the MeshHabitatEntityRef buffer from their authoring baker.");
+                    var meshHabitatBuffer = meshHabitatBufferLookup[entity];
+                    meshHabitatBuffer.Clear();
+                    for (int i = 0; i < allMeshHabitatEntities.Length; ++i)
                     {
-                        var meshHabitatBuffer = meshHabitatBufferLookup[entity];
-                        meshHabitatBuffer.Clear();
-                        for(int i = 0; i < allMeshHabitatEntities.Length; ++i)
+                        if (groupHabitats.Contains(allMeshHabitatComponents[i].HabitatName))
                         {
-                            if (groupHabitats.Contains(allMeshHabitatComponents[i].HabitatName))
-                            {
-                                meshHabitatBuffer.Add(new MeshHabitatEntityRef { MeshEntity = allMeshHabitatEntities[i] });
-                                useMeshHabitats = true;
-                                addedMeshCount++;
-                            }
-                        }
-                        if (addedMeshCount > 0)
-                        {
-                             Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Found and added {addedMeshCount} matching mesh habitats to buffer.");
-                        }
-                        else
-                        {
-                            Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: No mesh habitats found matching the group's habitats.");
+                            meshHabitatBuffer.Add(new MeshHabitatEntityRef { MeshEntity = allMeshHabitatEntities[i] });
+                            useMeshHabitats = true;
                         }
                     }
-                    else
-                    {
-                        // This should not happen if the buffer is added correctly in the authoring baker
-                        Debug.LogError($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Entity {entity} is MISSING the MeshHabitatEntityRef buffer component!");
-                    }
                 }
-                else
-                {
-                     Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Skipping mesh habitat matching (GroupHabitats={groupHabitats.Count}, AvailableMeshes={allMeshHabitatEntities.Length})");
-                }
+                groupHabitats.Dispose();
                 groupComponent.UseMeshHabitats = useMeshHabitats;
 
-                // --- Mesh Ratio Settings --- 
+                // --- Seabed placement map ---
+                bool usePlacementMap = false;
+                StaticEntityPlacementMap placementMap = default;
+                float groundAlignment = 0.0f;
+                float patchSize = AnySeabedPatchSize;
+                float patchiness = 0.0f;
+                if (preset.HasSeabedPlacement)
+                {
+                    groundAlignment = preset.placement.groundAlignment;
+                    patchSize = preset.placement.patchSize;
+                    patchiness = preset.placement.patchiness;
+                }
+                if (staticGroupMono.UsesAnySubmergedSeabed && (preset.HasSeabedPlacement || !useMeshHabitats))
+                {
+                    placementMap = cachedLocationData.GetAnySubmergedSeabedMap();
+                    patchiness = 0.0f;
+                    usePlacementMap = true;
+                }
+                else if (preset.HasSeabedPlacement)
+                {
+                    // Sites reach beyond the playable tile as far as this species streams in, so seabed beyond the
+                    // tile's edge looks the same as inside it.
+                    float streamingDistance = MainScene.CalculateCullingMaxDistance(
+                        groupComponent.MeshLargestDimension,
+                        sceneData.CullingStartMeshSize,
+                        sceneData.CullingStartDistance,
+                        sceneData.CullingEndMeshSize,
+                        sceneData.CullingEndDistance);
+                    placementMap = cachedLocationData.GetMap(preset.placement, streamingDistance);
+                    usePlacementMap = true;
+                }
+
+                // The requested population describes the playable tile; the surrounding tiles only continue it.
+                groupComponent.UseTerrainPlacement = usePlacementMap && placementMap.PlayableWeight > 0.0f;
+                if (usePlacementMap && !groupComponent.UseTerrainPlacement)
+                {
+                    Debug.LogWarning("[StaticEntityDataSetupSystem] Group " + currentGroupId + " (" + preset.name +
+                                     ") has no suitable seabed in this location.");
+                }
+                groupComponent.PlacementWeightsBlobRef = placementMap.CumulativeWeights;
+                Debug.Assert(!usePlacementMap || placementMap.Resolution == placementField.Resolution,
+                    "[StaticEntityDataSetupSystem] Placement maps must match their location's placement field.");
+                groupComponent.PlacementTotalWeight = placementMap.TotalWeight;
+                groupComponent.PlacementResolution = placementField.Resolution;
+                groupComponent.PlacementCellSize = placementField.CellSize;
+                groupComponent.GroundAlignment = groundAlignment;
+                groupComponent.Patchiness = patchiness;
+                groupComponent.NoiseScale = patchSize;
+                groupComponent.GroupNoiseOffset = baseNoiseOffset + new float3(currentGroupId * 13.7f, currentGroupId * 29.1f, currentGroupId * 43.3f);
+
+                float meshHabitatRatio = 0.5f;
                 if (SystemAPI.HasComponent<StaticEntityMeshSpawnSettings>(entity))
                 {
-                    var settings = SystemAPI.GetComponent<StaticEntityMeshSpawnSettings>(entity);
-                    groupComponent.MeshHabitatRatio = settings.MeshHabitatRatio;
-                    Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Found MeshSpawnSettings, Ratio set to {settings.MeshHabitatRatio:F2}");
+                    meshHabitatRatio = SystemAPI.GetComponent<StaticEntityMeshSpawnSettings>(entity).MeshHabitatRatio;
                 }
-                else
-                {
-                    groupComponent.MeshHabitatRatio = 0.5f; // Default if no settings component
-                    Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: No MeshSpawnSettings found, using default Ratio=0.5");
-                }
+                ApplySiteCount(ref groupComponent, placementMap, meshHabitatRatio);
 
-                // --- Mark as Ready --- 
-                groupComponent.SpawnDataIsReady = true; 
-                ecb.AddComponent<SpawnDataReadyTag>(entity); 
-                Debug.Log($"[StaticEntityDataSetupSystem] Group {currentGroupId}: Added SpawnDataReadyTag and set SpawnDataIsReady=true.");
-
-                Debug.Log($"[StaticEntityDataSetupSystem] ---------- FINAL Setup complete for group {currentGroupId} ---------- " +
-                         $"UseSplatmap: {groupComponent.UseSplatmap}, UseMeshHabitats: {useMeshHabitats}, MeshRatio: {groupComponent.MeshHabitatRatio:F2}");
-                
-                // Dispose the hash set used for this group
-                groupHabitats.Dispose();
+                groupComponent.SpawnDataIsReady = true;
+                ecb.AddComponent<SpawnDataReadyTag>(entity);
+                Debug.Log("[StaticEntityDataSetupSystem] Group " + currentGroupId + " (" + preset.name + ") ready: terrain placement " +
+                          groupComponent.UseTerrainPlacement + " (" + placementMap.Summary.SuitableArea.ToString("F0") +
+                          " m² suitable), mesh habitats " + useMeshHabitats + ", " +
+                          groupComponent.SiteCountScale.ToString("F2") + " sites per requested entity.");
             }
 
-            if (groupsFound == 0)
-            {
-                Debug.Log("[StaticEntityDataSetupSystem] No groups found needing setup this frame.");
-            }
-            else
-            {
-                Debug.Log($"[StaticEntityDataSetupSystem] Processed {groupsFound} group(s) needing setup.");
-            }
-
-            // --- Cleanup --- 
             allMeshHabitatEntities.Dispose();
             allMeshHabitatComponents.Dispose();
-            Debug.Log("[StaticEntityDataSetupSystem] OnUpdate End"); // Log system end
+        }
+
+        /// <summary>
+        /// Sets how many sites the requested population needs and how they split between seabed and mesh habitats.
+        /// The requested population covers the playable tile. Seabed sites also continue onto the surrounding tiles at
+        /// the same density, so there are SiteCountScale times as many sites; mesh habitat sites keep their count.
+        /// </summary>
+        private static void ApplySiteCount(ref StaticEntitiesGroupComponent group, StaticEntityPlacementMap placementMap, float meshHabitatRatio)
+        {
+            float terrainScale = 1.0f;
+            if (group.UseTerrainPlacement)
+            {
+                terrainScale = placementMap.SiteCountScale;
+            }
+            if (group.UseTerrainPlacement && group.UseMeshHabitats)
+            {
+                float meshShare = math.saturate(meshHabitatRatio);
+                group.SiteCountScale = meshShare + (1.0f - meshShare) * terrainScale;
+                group.MeshHabitatRatio = meshShare / group.SiteCountScale;
+                return;
+            }
+            group.SiteCountScale = terrainScale;
+            group.MeshHabitatRatio = meshHabitatRatio;
+        }
+
+        private static StaticEntitiesGroup FindGroup(MainScene mainScene, int groupId)
+        {
+            if (mainScene.simulationModeManager != null)
+            {
+                StaticEntitiesGroup group = mainScene.simulationModeManager.staticEntitiesGroups
+                    .FirstOrDefault(g => g != null && g.StaticEntitiesGroupId == groupId);
+                if (group != null)
+                {
+                    return group;
+                }
+            }
+
+            if (mainScene.assetBrowserModeManager != null)
+            {
+                StaticEntitiesGroup assetBrowserGroup = mainScene.assetBrowserModeManager.GetCurrentStaticGroup();
+                if (assetBrowserGroup != null && assetBrowserGroup.StaticEntitiesGroupId == groupId)
+                {
+                    return assetBrowserGroup;
+                }
+            }
+            return null;
         }
     }
 
     /// <summary>
     /// Tag component added to StaticEntitiesGroup entities once their
-    /// terrain/splatmap data has been processed by StaticEntityDataSetupSystem.
+    /// terrain placement data has been processed by StaticEntityDataSetupSystem.
     /// </summary>
     public struct SpawnDataReadyTag : IComponentData { }
-} 
+}

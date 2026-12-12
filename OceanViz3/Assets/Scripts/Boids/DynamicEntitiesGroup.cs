@@ -28,9 +28,7 @@ namespace OceanViz3
 public class DynamicEntityPreset
 {
     public string name;
-    // Descriptive labels used for filtering and grouping dynamic entity presets.
-    public string[] tags;
-    
+
     public int maxPopulation;
     
     public string[] habitats;
@@ -73,13 +71,13 @@ public class DynamicEntityPreset
     public float meshZMax;
     public float positive_y_clip;
     public float negative_y_clip;
-    
+    public bool bone_animated;
+
     // Not in json
     public Texture baseColorTexture;
     public Texture normalTexture;
     public Texture roughnessTexture;
     public Texture metallicTexture;
-    public bool bone_animated;
     
     // Computed at load time (base mesh dimensions, no per-instance scaling)
     public Vector3Data mesh_size; // x,y,z extents
@@ -429,6 +427,11 @@ public class DynamicEntitiesGroup : IViewsSetupTarget
         // state_transition_speed is a rate (1/seconds), not a duration; it must be non-negative.
         Debug.Assert(dynamicEntityPreset.state_transition_speed >= 0.0f,
             $"[DynamicEntitiesGroup] Invalid state_transition_speed ({dynamicEntityPreset.state_transition_speed}) for preset {dynamicEntityPreset.name}");
+        // The school target moves to a new spot after a random time between these two values (seconds).
+        Debug.Assert(dynamicEntityPreset.state_change_timer_min > 0.0f,
+            $"[DynamicEntitiesGroup] state_change_timer_min ({dynamicEntityPreset.state_change_timer_min}) must be > 0 for preset {dynamicEntityPreset.name}");
+        Debug.Assert(dynamicEntityPreset.state_change_timer_min <= dynamicEntityPreset.state_change_timer_max,
+            $"[DynamicEntitiesGroup] state_change_timer_min ({dynamicEntityPreset.state_change_timer_min}) must be <= state_change_timer_max ({dynamicEntityPreset.state_change_timer_max}) for preset {dynamicEntityPreset.name}");
         Debug.Assert(dynamicEntityPreset.speed_modifier_min <= dynamicEntityPreset.speed_modifier_max,
             $"[DynamicEntitiesGroup] speed_modifier_min ({dynamicEntityPreset.speed_modifier_min}) must be <= speed_modifier_max ({dynamicEntityPreset.speed_modifier_max}) for preset {dynamicEntityPreset.name}");
         Debug.Assert(dynamicEntityPreset.scale_min > 0.0f,
@@ -625,6 +628,7 @@ public class DynamicEntitiesGroup : IViewsSetupTarget
         {
             CreateBoidSchool(i, initialPopulation);
         }
+        AssertNoLiveSchoolsShareIds();
 
         // After spawning, push initial view visibility to ECS
         foreach (BoidSchoolStruct boidSchoolStruct in boidSchoolStructs)
@@ -739,6 +743,26 @@ public class DynamicEntitiesGroup : IViewsSetupTarget
         boidSchoolStructs.Add(boidSchoolStruct);
     }
 
+    /// <summary>
+    /// BoidSystem keys schools by (DynamicEntityId, BoidSchoolId), so two live schools must never share both.
+    /// Schools already marked for destruction are ignored: BoidSchoolSpawnSystem removes them before BoidSystem runs.
+    /// Checked once after a group creates its schools, since a location can have hundreds of them.
+    /// </summary>
+    [System.Diagnostics.Conditional("UNITY_ASSERTIONS")]
+    private void AssertNoLiveSchoolsShareIds()
+    {
+        using EntityQuery schoolQuery = entityManager.CreateEntityQuery(Unity.Entities.ComponentType.ReadOnly<BoidSchoolComponent>());
+        using NativeArray<BoidSchoolComponent> schools = schoolQuery.ToComponentDataArray<BoidSchoolComponent>(Allocator.Temp);
+        HashSet<long> liveIds = new HashSet<long>();
+        foreach (BoidSchoolComponent school in schools)
+        {
+            if (school.DestroyRequested) continue;
+            long id = ((long)school.DynamicEntityId << 32) | (uint)school.BoidSchoolId;
+            Debug.Assert(liveIds.Add(id),
+                $"[DynamicEntitiesGroup] Group '{name}' created boid school {school.DynamicEntityId}/{school.BoidSchoolId}, but a live school already uses that ID.");
+        }
+    }
+
     private EntityHoverGroup CreateHoverGroupData()
     {
         Bounds hoverBounds = meshes[0].bounds;
@@ -782,6 +806,7 @@ public class DynamicEntitiesGroup : IViewsSetupTarget
             BoidTargetPrefab = entityLibrary.BoidTargetEntity,
             DestroyRequested = false,
             RequestedCount = population,
+            SpawnOnlyInCameraRange = true,
             ViewsCount = viewsCount,
             ViewVisibilityPercentages = new float4(
                 viewVisibilityPercentageArray[0],
@@ -1084,6 +1109,7 @@ public class DynamicEntitiesGroup : IViewsSetupTarget
         {
             CreateBoidSchool(i, currentPopulation);
         }
+        AssertNoLiveSchoolsShareIds();
     }
 
     public GameObject GetTemplateGameObject()

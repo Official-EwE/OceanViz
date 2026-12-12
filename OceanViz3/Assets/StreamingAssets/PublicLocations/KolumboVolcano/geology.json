@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 2,
+    "status": 2,
+    "rockType": 0,
+    "rockLithology": "",
+    "atPoint": {
+        "found": true,
+        "lithology1": "n/a",
+        "lithology2": "",
+        "nation": "-",
+        "copyright": "Asch, K. (2005): The 1:5 Million International Geological Map of Europe and Adjacent Areas. BGR (Hannover)",
+        "reference": "Reference: Asch, K. (2005): The 1:5 Million International Geological Map of Europe and Adjacent Areas. BGR (Hannover)",
+        "mapScale": 5000000.0
+    },
+    "nearby": {
+        "found": false,
+        "lithology1": "",
+        "lithology2": "",
+        "nation": "",
+        "copyright": "",
+        "reference": "",
+        "mapScale": 0.0
+    },
+    "nearbyWithinKm": 0.0,
+    "queryLatitude": 36.52,
+    "queryLongitude": 25.48,
+    "sourceUrl": "https://drive.emodnet-geology.eu/geoserver/bgr/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=bgr:pre_quaternary_lithology&outputFormat=application/json&propertyName=lithology1,lithology2,nation,scale,copyright,reference&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%2825.48%2036.52%29%29",
+    "nearbySourceUrl": "",
+    "sourceResponseSha256": "2f08f5fb4dbde03fbb96b87ca87f76e1c07f226d10364ecec2487a694c8f58e7",
+    "retrievedUtc": "2026-12-01T20:00:22.9118452Z",
+    "failure": "",
+    "attribution": "EMODnet Geology seabed geology, pre-Quaternary lithology (compiled by BGR from national geological surveys)."
+}

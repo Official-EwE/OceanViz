@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 2,
+    "status": 1,
+    "rockType": 5,
+    "rockLithology": "claystone",
+    "atPoint": {
+        "found": true,
+        "lithology1": "claystone",
+        "lithology2": "impure carbonate sedimentary rock",
+        "nation": "Spain",
+        "copyright": "Instituto Geológico y Minero de España",
+        "reference": "Medialdea, T., Somoza, L., Lobato A. 2021. PreQuaternary Map. EMODnet-Geology. IGME",
+        "mapScale": 250000.0
+    },
+    "nearby": {
+        "found": false,
+        "lithology1": "",
+        "lithology2": "",
+        "nation": "",
+        "copyright": "",
+        "reference": "",
+        "mapScale": 0.0
+    },
+    "nearbyWithinKm": 0.0,
+    "queryLatitude": 35.89,
+    "queryLongitude": -5.78,
+    "sourceUrl": "https://drive.emodnet-geology.eu/geoserver/bgr/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=bgr:pre_quaternary_lithology&outputFormat=application/json&propertyName=lithology1,lithology2,nation,scale,copyright,reference&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-5.78%2035.89%29%29",
+    "nearbySourceUrl": "",
+    "sourceResponseSha256": "35e43d07191db4fdaea999cca21fdfb55d62402af04cc0317eb05ff71f61f9f9",
+    "retrievedUtc": "2026-12-01T20:01:15.8942689Z",
+    "failure": "",
+    "attribution": "EMODnet Geology seabed geology, pre-Quaternary lithology (compiled by BGR from national geological surveys)."
+}

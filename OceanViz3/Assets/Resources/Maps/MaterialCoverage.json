@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "width": 1200,
+  "height": 1140,
+  "extent": {
+    "xmin": -35.91052631578948,
+    "ymin": 15.019999999999996,
+    "xmax": 42.91052631578948,
+    "ymax": 89.9,
+    "spatialReference": {
+      "wkid": 4326,
+      "latestWkid": 4326
+    }
+  },
+  "sourceUrl": "https://gtkdata.gtk.fi/arcgis/rest/services/EMODnet/EMODnet_Geology/MapServer/export?f=json&bbox=-35.9%2C15.02%2C42.9%2C89.9&bboxSR=4326&imageSR=4326&size=1200%2C1140&format=png32&transparent=true&layers=show%3A2&layerDefs=%7B%222%22%3A+%22FOLK_5_SUBSTRATE_CLASS+IN+%28%271.+Mud+to+muddy+Sand%27%2C%272.+Sand%27%2C%273.+Coarse+substrate%27%2C%274.+Mixed+sediment%27%2C%275.+Rock+%26+Boulders%27%29%22%7D",
+  "retrievedUtc": "2026-10-19T13:14:04.656240+00:00",
+  "sha256": "5e2efec333f37238366b62fe21391dfe52cb5daa7a66e56450e70b14f846f20f",
+  "attribution": "GTK EMODnet2 Geology WP3 substrate archive (2015), public material classes 1-5; approximate overview, not complete patch validation."
+}

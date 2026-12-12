@@ -59,7 +59,7 @@ namespace OceanViz3.Editor
 
             EnsurePresetLists();
             EditorGUILayout.HelpBox(
-                "Trimmed builds use Main plus only the selected location scenes for BuildPipeline.BuildPlayer. The shared Build Profiles scene list is not changed.",
+                "Trimmed builds use Main, the procedural shell, and only the selected authored location scenes for BuildPipeline.BuildPlayer. The shared Build Profiles scene list is not changed.",
                 MessageType.Info);
 
             using (new EditorGUILayout.HorizontalScope())

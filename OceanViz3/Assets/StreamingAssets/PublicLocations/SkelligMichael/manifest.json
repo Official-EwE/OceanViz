@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "identifier": "skellig-michael-emodnet-2024",
+  "displayName": "Skellig Michael, Ireland",
+  "rows": 88,
+  "columns": 141,
+  "minimumEastMetres": -5032.949068695264,
+  "minimumNorthMetres": -4987.832263665144,
+  "eastSpacingMetres": 71.89516411478417,
+  "northSpacingMetres": 115.8990673783137,
+  "centerLongitude": -10.5526,
+  "centerLatitude": 51.7766,
+  "verticalDatum": "Lowest Astronomical Tide (LAT)",
+  "attribution": "EMODnet DTM 2024 (from the EMODnet Bathymetry WCS, no interpolation flags); EMODnet Geology / GTK.",
+  "substrateReferences": [
+    "INFOMAR Programme (GSI & MI)"
+  ],
+  "substrateDataset": "EMODnet Geology WFS seabed_substrate_250k",
+  "substrateAccessComments": [],
+  "sourceUrls": [
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=emodnet__mean",
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&format=application%2Fgml%2Bxml&subset=Lat(51.730594304556355,51.82260569544365)&subset=Long(-10.626313236069228,-10.478886763930772)",
+    "https://drive.emodnet-geology.eu/geoserver/gtk/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=gtk%3Aseabed_substrate_250k&bbox=-10.62527156940256%2C51.73163597122302%2C-10.47992843059744%2C51.82156402877698%2CEPSG%3A4326&srsName=EPSG%3A4326&outputFormat=application%2Fjson&maxFeatures=5000"
+  ],
+  "sourceResponseSha256": [
+    "a1e5424189420c6b0278c251516c1e88aab4c45077b22c80cbaf199cca251ff1",
+    "f332583cf4dd957e2d1584f1bfa9718fd0dcb1a71c71d25258112ddfe52a69c6",
+    "07717c9e7cbf7c900b4d3e48d030149653bbefa7f927eefa50edf1430b1289cf"
+  ],
+  "retrievedUtc": "2026-12-01T19:58:22.839817+00:00",
+  "layout": "little-endian float32 elevation; uint8 substrate/interpolation; row-major south to north, west to east"
+}

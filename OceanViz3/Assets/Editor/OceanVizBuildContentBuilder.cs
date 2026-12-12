@@ -24,7 +24,7 @@ namespace OceanViz3.Editor
             BuildTarget buildTarget = EditorUserBuildSettings.activeBuildTarget;
             string outputPath = GetBuildOutputPath(outputFolder, buildTarget);
             string[] scenePaths = OceanVizBuildContentCatalog.GetBuildScenePaths(preset).ToArray();
-            Debug.Assert(scenePaths.Length > 1, "OceanVizBuildContentBuilder: Expected Main scene plus at least one selected location scene.");
+            Debug.Assert(scenePaths.Length > 2, "OceanVizBuildContentBuilder: Expected Main, the procedural shell, and at least one selected authored location scene.");
             Debug.Log("OceanViz build content preset scene list:\n" + string.Join("\n", scenePaths));
 
             BuildPlayerOptions buildPlayerOptions = new BuildPlayerOptions();
@@ -33,6 +33,10 @@ namespace OceanViz3.Editor
             buildPlayerOptions.target = buildTarget;
             buildPlayerOptions.options = BuildOptions.None;
 
+            // BuildPlayer can unload assets nothing else references, including a preset loaded only for this build,
+            // so the preset is loaded again by its path for trimming.
+            string presetPath = AssetDatabase.GetAssetPath(preset);
+            Debug.Assert(!string.IsNullOrEmpty(presetPath), "OceanVizBuildContentBuilder: The preset must be a saved asset.");
             BuildReport report = BuildPipeline.BuildPlayer(buildPlayerOptions);
             bool buildSucceeded = report.summary.result == BuildResult.Succeeded;
             Debug.Assert(buildSucceeded, "OceanVizBuildContentBuilder: Build failed with result " + report.summary.result + ".");
@@ -42,6 +46,8 @@ namespace OceanViz3.Editor
                 throw new InvalidOperationException("Build failed with result " + report.summary.result + ".");
             }
 
+            preset = AssetDatabase.LoadAssetAtPath<OceanVizBuildContentPreset>(presetPath);
+            Debug.Assert(preset != null, "OceanVizBuildContentBuilder: The preset could not be reloaded from " + presetPath + ".");
             string builtStreamingAssetsPath = GetBuiltStreamingAssetsPath(outputPath, outputFolder, buildTarget);
             OceanVizBuildContentTrimmer.TrimBuiltStreamingAssets(builtStreamingAssetsPath, preset);
 

@@ -50,6 +50,26 @@ namespace OceanViz3
             };
         }
 
+        // How much further than the culling distance a spawned school must be before it drops its boids, so a camera
+        // on the edge does not respawn it every frame.
+        public const float DespawnDistanceMultiplier = 1.2f;
+
+        /// <summary>
+        /// Whether a school counts as within camera range: its bounds come within the boids' culling distance of the
+        /// camera, or, for a school already in range, within a little more than that.
+        /// </summary>
+        public static bool IsInCameraRange(bool wasInRange, float3 cameraPosition, float3 boundsMin, float3 boundsMax, float cullingMaxDistance)
+        {
+            Assert.IsTrue(cullingMaxDistance > 0.0f, "Schools spawned by camera range need a culling distance.");
+            float3 outside = math.max(math.max(boundsMin - cameraPosition, cameraPosition - boundsMax), 0.0f);
+            float range = cullingMaxDistance;
+            if (wasInRange)
+            {
+                range *= DespawnDistanceMultiplier;
+            }
+            return math.lengthsq(outside) <= range * range;
+        }
+
         public static void BuildScreenDisplayRange(in BoidSchoolRuntimeData runtimeData, int boidIndex, int boidTotal, out float4 boidScreenDisplayStart, out float4 boidScreenDisplayEnd)
         {
             boidScreenDisplayStart = new float4();
@@ -111,19 +131,33 @@ namespace OceanViz3
             state.RequireForUpdate(sceneDataQuery);
         }
 
+        // Runs over every school each frame, so it is Burst compiled.
+        [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             SceneData sceneData = sceneDataQuery.GetSingleton<SceneData>();
 
-            foreach (var (school, runtime) in SystemAPI.Query<RefRO<BoidSchoolComponent>, RefRW<BoidSchoolRuntimeData>>())
+            foreach (var (school, runtime) in SystemAPI.Query<RefRW<BoidSchoolComponent>, RefRW<BoidSchoolRuntimeData>>())
             {
                 int schoolIndex = BoidSchoolRuntimeUtility.ComputeSchoolIndex(school.ValueRO.DynamicEntityId, school.ValueRO.BoidSchoolId);
-                float cullingMaxDistance = MainScene.CalculateCullingMaxDistance(
+                float cullingMaxDistance = MainScene.CalculateEffectiveCullingMaxDistance(
                     school.ValueRO.MeshLargestDimension,
-                    sceneData.CullingStartMeshSize,
-                    sceneData.CullingStartDistance,
-                    sceneData.CullingEndMeshSize,
-                    sceneData.CullingEndDistance);
+                    in sceneData);
+                if (school.ValueRO.SpawnOnlyInCameraRange)
+                {
+                    bool inRange = BoidSchoolRuntimeUtility.IsInCameraRange(school.ValueRO.InCameraRange,
+                        sceneData.CameraPosition, school.ValueRO.Boundary.BoundsMin, school.ValueRO.Boundary.BoundsMax, cullingMaxDistance);
+                    school.ValueRW.InCameraRange = inRange;
+                    // Far, empty schools have no boids or prototype; skip copying their full runtime struct once
+                    // their unique school identity has been synced (BoidSystem keys every school by SchoolIndex).
+                    if (!inRange && school.ValueRO.Count == 0 && !school.ValueRO.DestroyRequested &&
+                        runtime.ValueRO.SchoolIndex == schoolIndex &&
+                        runtime.ValueRO.DynamicEntityId == school.ValueRO.DynamicEntityId &&
+                        runtime.ValueRO.BoidSchoolId == school.ValueRO.BoidSchoolId)
+                    {
+                        continue;
+                    }
+                }
 
                 runtime.ValueRW = new BoidSchoolRuntimeData
                 {
@@ -190,39 +224,42 @@ namespace OceanViz3
     public partial struct BoidSchoolSpawnPrototypeSetupSystem : ISystem
     {
         private EntityQuery boidSchoolQuery;
+        private EntityQuery sceneDataQuery;
 
         public void OnCreate(ref SystemState state)
         {
             boidSchoolQuery = SystemAPI.QueryBuilder()
                 .WithAll<BoidSchoolComponent, BoidSchoolRuntimeData, BoidSchoolSpawnPrototype>()
                 .Build();
+            sceneDataQuery = state.EntityManager.CreateEntityQuery(typeof(SceneData));
+            state.RequireForUpdate(boidSchoolQuery);
+            state.RequireForUpdate(sceneDataQuery);
         }
 
+        // Creates the school-specific spawn prototype of each school that needs boids and has none: every school,
+        // or for schools spawned by camera range only those in range (BoidSchoolSpawnSystem releases it again when
+        // the school leaves), so a location's many far schools hold no prototype entities.
         public void OnUpdate(ref SystemState state)
         {
-            NativeArray<Entity> schoolEntities = boidSchoolQuery.ToEntityArray(Allocator.Temp);
-            NativeArray<BoidSchoolComponent> schoolComponents = boidSchoolQuery.ToComponentDataArray<BoidSchoolComponent>(Allocator.Temp);
-            NativeArray<BoidSchoolRuntimeData> runtimeDataArray = boidSchoolQuery.ToComponentDataArray<BoidSchoolRuntimeData>(Allocator.Temp);
-            NativeArray<BoidSchoolSpawnPrototype> spawnPrototypeArray = boidSchoolQuery.ToComponentDataArray<BoidSchoolSpawnPrototype>(Allocator.Temp);
+            SceneData sceneData = sceneDataQuery.GetSingleton<SceneData>();
+            NativeList<Entity> pendingSchools = new NativeList<Entity>(Allocator.Temp);
+            foreach (var (schoolRO, prototypeRO, schoolEntity) in SystemAPI.Query<RefRO<BoidSchoolComponent>, RefRO<BoidSchoolSpawnPrototype>>()
+                         .WithAll<BoidSchoolRuntimeData>().WithEntityAccess())
+            {
+                BoidSchoolComponent school = schoolRO.ValueRO;
+                if (school.DestroyRequested || prototypeRO.ValueRO.Value != Entity.Null) continue;
+                if (school.SpawnOnlyInCameraRange && !school.InCameraRange) continue;
+                pendingSchools.Add(schoolEntity);
+            }
 
             try
             {
-                for (int i = 0; i < schoolEntities.Length; i++)
+                for (int i = 0; i < pendingSchools.Length; i++)
                 {
-                    Entity schoolEntity = schoolEntities[i];
-                    BoidSchoolComponent schoolComponent = schoolComponents[i];
-                    BoidSchoolRuntimeData runtimeData = runtimeDataArray[i];
-                    BoidSchoolSpawnPrototype spawnPrototypeData = spawnPrototypeArray[i];
-
-                    if (schoolComponent.DestroyRequested)
-                    {
-                        continue;
-                    }
-
-                    if (spawnPrototypeData.Value != Entity.Null && state.EntityManager.Exists(spawnPrototypeData.Value))
-                    {
-                        continue;
-                    }
+                    Entity schoolEntity = pendingSchools[i];
+                    BoidSchoolComponent schoolComponent = state.EntityManager.GetComponentData<BoidSchoolComponent>(schoolEntity);
+                    BoidSchoolRuntimeData runtimeData = state.EntityManager.GetComponentData<BoidSchoolRuntimeData>(schoolEntity);
+                    BoidSchoolSpawnPrototype spawnPrototypeData = state.EntityManager.GetComponentData<BoidSchoolSpawnPrototype>(schoolEntity);
 
                     Assert.IsTrue(state.EntityManager.Exists(schoolComponent.BoidPrototype), "BoidSchoolSpawnPrototypeSetupSystem requires a valid base boid prototype.");
                     Entity spawnPrototype = state.EntityManager.Instantiate(schoolComponent.BoidPrototype);
@@ -232,8 +269,18 @@ namespace OceanViz3
                     }
 
                     state.EntityManager.SetName(spawnPrototype, "BoidSpawnPrototype_" + runtimeData.DynamicEntityId + "_" + runtimeData.BoidSchoolId);
+                    float sizeCullingMaxDistance = MainScene.CalculateCullingMaxDistance(
+                        runtimeData.MeshLargestDimension,
+                        sceneData.CullingStartMeshSize,
+                        sceneData.CullingStartDistance,
+                        sceneData.CullingEndMeshSize,
+                        sceneData.CullingEndDistance);
                     state.EntityManager.SetSharedComponentManaged(spawnPrototype, BoidSchoolRuntimeUtility.BuildLegacyBoidShared(runtimeData));
-                    state.EntityManager.SetComponentData(spawnPrototype, new CullingComponent { MaxDistance = runtimeData.CullingMaxDistance });
+                    state.EntityManager.SetComponentData(spawnPrototype, new CullingComponent
+                    {
+                        MaxDistance = sizeCullingMaxDistance,
+                        MeshLargestDimension = runtimeData.MeshLargestDimension
+                    });
                     state.EntityManager.SetComponentData(spawnPrototype, new LODState { CurrentLOD = 0 });
                     state.EntityManager.SetComponentData(spawnPrototype, new BoidSchoolMember
                     {
@@ -345,10 +392,7 @@ namespace OceanViz3
             }
             finally
             {
-                schoolEntities.Dispose();
-                schoolComponents.Dispose();
-                runtimeDataArray.Dispose();
-                spawnPrototypeArray.Dispose();
+                pendingSchools.Dispose();
             }
         }
     }
@@ -356,6 +400,12 @@ namespace OceanViz3
     /// <summary>
     /// System responsible for managing boid schools and their member boids.
     /// Boid schools own their spawned boids, cached spawn prototype, and per-school runtime settings.
+    /// A school marked SpawnOnlyInCameraRange holds its population only while its bounds are within its boids'
+    /// culling distance of the camera, and no boids beyond it (a little further, so a camera on the edge does not
+    /// respawn it every frame). Its boids would be culled out there anyway, and boids that exist cost frame time
+    /// even when culled, so this lets a location have many schools. Coming back into range spawns a fresh
+    /// population inside the bounds, out of sight. Far, empty schools are skipped each frame, and boid creation and
+    /// removal are spread over frames so a camera move that brings many schools into range does not stall.
     /// </summary>
     [RequireMatchingQueriesForUpdate]
     [UpdateInGroup(typeof(SimulationSystemGroup))]
@@ -363,6 +413,12 @@ namespace OceanViz3
     [UpdateBefore(typeof(BoidSystem))]
     public partial struct BoidSchoolSpawnSystem : ISystem
     {
+        // Most boids created or destroyed per frame across all schools. Moving the camera brings whole schools into
+        // range at once; spreading their boids over frames avoids a stall, and they appear at the edge of culling
+        // range, out of sight, anyway. Schools over the limit continue on the next frames.
+        private const int MaxBoidsSpawnedPerFrame = 4000;
+        private const int MaxBoidsDestroyedPerFrame = 8000;
+
         private int previousStaticGroupsCount;
         private EntityQuery fixedStepTimeQuery;
         private EntityQuery sceneDataQuery;
@@ -407,10 +463,17 @@ namespace OceanViz3
             }
             previousStaticGroupsCount = staticGroupsCount;
 
+            int spawnBudget = MaxBoidsSpawnedPerFrame;
+            int destroyBudget = MaxBoidsDestroyedPerFrame;
             NativeArray<Entity> schoolEntities = boidSchoolQuery.ToEntityArray(Allocator.Temp);
             NativeArray<BoidSchoolComponent> schoolComponents = boidSchoolQuery.ToComponentDataArray<BoidSchoolComponent>(Allocator.Temp);
             NativeArray<BoidSchoolRuntimeData> schoolRuntimeData = boidSchoolQuery.ToComponentDataArray<BoidSchoolRuntimeData>(Allocator.Temp);
             NativeArray<BoidSchoolSpawnPrototype> schoolSpawnPrototypes = boidSchoolQuery.ToComponentDataArray<BoidSchoolSpawnPrototype>(Allocator.Temp);
+            // Boids are destroyed in one batch after the loop: one command per boid made camera moves stall.
+            NativeList<Entity> boidsToDestroy = new NativeList<Entity>(Allocator.Temp);
+            // Newly spawned boids whose initial position falls outside culling range are disabled in one batch
+            // right away so they do not waste a simulation frame or trigger a next-frame culling spike.
+            NativeList<Entity> newlySpawnedOutOfRange = new NativeList<Entity>(MaxBoidsSpawnedPerFrame, Allocator.TempJob);
 
             try
             {
@@ -420,12 +483,19 @@ namespace OceanViz3
                     BoidSchoolComponent school = schoolComponents[schoolIndex];
                     BoidSchoolRuntimeData runtimeData = schoolRuntimeData[schoolIndex];
                     BoidSchoolSpawnPrototype spawnPrototype = schoolSpawnPrototypes[schoolIndex];
+                    // A far school with no boids has nothing to do: its target only matters to boids. Skipping it
+                    // keeps the cost of a location's many far schools near zero.
+                    bool idle = school.SpawnOnlyInCameraRange && !school.InCameraRange && school.Count == 0 &&
+                                !school.DestroyRequested && school.Target != Entity.Null && spawnPrototype.Value == Entity.Null;
+                    if (idle)
+                    {
+                        continue;
+                    }
                     DynamicBuffer<BoidSchoolOwnedBoid> ownedBoids = state.EntityManager.GetBuffer<BoidSchoolOwnedBoid>(schoolEntity);
-
-                    CompactOwnedBoids(state.EntityManager, ownedBoids);
 
                     if (school.DestroyRequested)
                     {
+                        CompactOwnedBoids(state.EntityManager, ownedBoids);
                         if (school.Target != Entity.Null)
                         {
                             entityCommandBuffer.DestroyEntity(school.Target);
@@ -438,7 +508,7 @@ namespace OceanViz3
 
                         for (int i = 0; i < ownedBoids.Length; i++)
                         {
-                            entityCommandBuffer.DestroyEntity(ownedBoids[i].Value);
+                            boidsToDestroy.Add(ownedBoids[i].Value);
                         }
 
                         entityCommandBuffer.DestroyEntity(schoolEntity);
@@ -473,12 +543,22 @@ namespace OceanViz3
                     }
                     else
                     {
-                        if (school.Count != school.RequestedCount)
+                        int targetCount = school.RequestedCount;
+                        bool outOfRange = school.SpawnOnlyInCameraRange && !school.InCameraRange;
+                        if (outOfRange)
                         {
-                            if (school.RequestedCount > school.Count)
+                            targetCount = 0;
+                        }
+
+                        if (school.Count != targetCount)
+                        {
+                            // New boids get their per-view visibility from the shader update once the count is reached.
+                            boidSchoolCopy.ShaderUpdateRequested = true;
+                            if (targetCount > school.Count && spawnBudget > 0)
                             {
                                 Assert.IsTrue(spawnPrototype.Value != Entity.Null && state.EntityManager.Exists(spawnPrototype.Value), "BoidSchoolSpawnSystem requires a valid school-specific spawn prototype before spawning boids.");
-                                int amountToInstantiate = school.RequestedCount - school.Count;
+                                int amountToInstantiate = math.min(targetCount - school.Count, spawnBudget);
+                                spawnBudget -= amountToInstantiate;
                                 var boidEntities = CollectionHelper.CreateNativeArray<Entity, RewindableAllocator>(amountToInstantiate, ref world.UpdateAllocator);
                                 state.EntityManager.Instantiate(spawnPrototype.Value, boidEntities);
 
@@ -507,14 +587,20 @@ namespace OceanViz3
                                     AnimationRandomOffsetFromEntity = SystemAPI.GetComponentLookup<AnimationRandomOffsetOverride>(),
                                     Entities = boidEntities,
                                     RuntimeData = runtimeData,
-                                    SeabedSurface = seabedSurfaceData
+                                    SeabedSurface = seabedSurfaceData,
+                                    CameraPosition = sceneData.CameraPosition,
+                                    CullingMaxDistanceSq = runtimeData.CullingMaxDistance * runtimeData.CullingMaxDistance,
+                                    OutOfRangeEntities = newlySpawnedOutOfRange.AsParallelWriter()
                                 };
                                 state.Dependency = initializeSpawnedBoidsJob.Schedule(amountToInstantiate, 64, state.Dependency);
-                                boidSchoolCopy.Count = school.RequestedCount;
+                                boidSchoolCopy.Count = school.Count + amountToInstantiate;
                             }
-                            else
+                            else if (targetCount < school.Count && destroyBudget > 0)
                             {
-                                int entitiesToDestroy = school.Count - school.RequestedCount;
+                                CompactOwnedBoids(state.EntityManager, ownedBoids);
+                                int toDestroy = math.min(school.Count - targetCount, destroyBudget);
+                                destroyBudget -= toDestroy;
+                                int entitiesToDestroy = toDestroy;
                                 int boidIndex = ownedBoids.Length - 1;
                                 while (boidIndex >= 0 && entitiesToDestroy > 0)
                                 {
@@ -522,13 +608,22 @@ namespace OceanViz3
                                     ownedBoids.RemoveAt(boidIndex);
                                     if (state.EntityManager.Exists(boidEntity))
                                     {
-                                        entityCommandBuffer.DestroyEntity(boidEntity);
+                                        boidsToDestroy.Add(boidEntity);
                                         entitiesToDestroy--;
                                     }
                                     boidIndex--;
                                 }
 
-                                boidSchoolCopy.Count = school.RequestedCount;
+                                boidSchoolCopy.Count = school.Count - toDestroy;
+                            }
+                        }
+                        else if (outOfRange)
+                        {
+                            // The school has dropped its boids; its prototype is created again when it comes back.
+                            if (spawnPrototype.Value != Entity.Null)
+                            {
+                                entityCommandBuffer.DestroyEntity(spawnPrototype.Value);
+                                entityCommandBuffer.SetComponent(schoolEntity, new BoidSchoolSpawnPrototype { Value = Entity.Null });
                             }
                         }
                         else if (school.ShaderUpdateRequested)
@@ -649,7 +744,21 @@ namespace OceanViz3
                 schoolSpawnPrototypes.Dispose();
             }
 
-            entityCommandBuffer.Playback(state.EntityManager);
+            try
+            {
+                state.Dependency.Complete();
+                entityCommandBuffer.Playback(state.EntityManager);
+                if (newlySpawnedOutOfRange.Length > 0)
+                {
+                    state.EntityManager.AddComponent<Disabled>(newlySpawnedOutOfRange.AsArray());
+                }
+                state.EntityManager.DestroyEntity(boidsToDestroy.AsArray());
+            }
+            finally
+            {
+                newlySpawnedOutOfRange.Dispose();
+                boidsToDestroy.Dispose();
+            }
         }
 
         private static void CompactOwnedBoids(EntityManager entityManager, DynamicBuffer<BoidSchoolOwnedBoid> ownedBoids)
@@ -730,6 +839,9 @@ namespace OceanViz3
         [ReadOnly] public NativeArray<Entity> Entities;
         [ReadOnly] public BoidSchoolRuntimeData RuntimeData;
         [ReadOnly] public SeabedSurfaceData SeabedSurface;
+        [ReadOnly] public float3 CameraPosition;
+        [ReadOnly] public float CullingMaxDistanceSq;
+        public NativeList<Entity>.ParallelWriter OutOfRangeEntities;
 
         public void Execute(int i)
         {
@@ -809,6 +921,11 @@ namespace OceanViz3
             BoidUniqueFromEntity[entity] = boidUnique;
             BoidUniqueFromEntity.SetComponentEnabled(entity, true);
             SpawnPendingFromEntity.SetComponentEnabled(entity, false);
+
+            if (CullingMaxDistanceSq > 0.0f && math.distancesq(finalPosition, CameraPosition) > CullingMaxDistanceSq)
+            {
+                OutOfRangeEntities.AddNoResize(entity);
+            }
         }
 
         private static float3 GenerateSpawnPositionInBoundary(in BoidSchoolRuntimeData runtimeData, ref Unity.Mathematics.Random random)

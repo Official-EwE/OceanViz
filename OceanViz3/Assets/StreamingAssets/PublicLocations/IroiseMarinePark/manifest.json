@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "identifier": "iroise-marine-park-emodnet-2024",
+  "displayName": "Iroise Marine Park, Brittany",
+  "rows": 88,
+  "columns": 131,
+  "minimumEastMetres": -5050.1410585496,
+  "minimumNorthMetres": -4988.346349903508,
+  "eastSpacingMetres": 77.61328238995156,
+  "northSpacingMetres": 115.82488970770282,
+  "centerLongitude": -4.7067,
+  "centerLatitude": 48.0808,
+  "verticalDatum": "Lowest Astronomical Tide (LAT)",
+  "attribution": "EMODnet DTM 2024 (from the EMODnet Bathymetry WCS, no interpolation flags); EMODnet Geology / GTK.",
+  "substrateReferences": [
+    "Carte des formations superficielles. In Augris C. (coord.) (2005) - Atlas thematique de l'environnement marin de la baie de Douarnenez. Partenariat Ifremer et Ville de Douarnenez. Ed. Ifremer. http://doi.org/10.12770/29457d20-7104-11dc-83f9-000086f6a62e",
+    "SHOM (2010) -  G maps numerical product. Surficial sediment map of french coast at 1/50000. data portal : http://data.shom.fr/ or http://diffusion.shom.fr",
+    "Surficial sediments map. In Lafont F. (1989) - Les corps sedimentaires de la plate-forme armoricaine : dynamique actuelle et transgression holocene. Memoire. Direction de l'Environnement et des Recherches Oceaniques - Universite de Paris XI."
+  ],
+  "substrateDataset": "EMODnet Geology WFS seabed_substrate_250k",
+  "substrateAccessComments": [
+    "Restricted data - Obligation of citation"
+  ],
+  "sourceUrls": [
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=emodnet__mean",
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&format=application%2Fgml%2Bxml&subset=Lat(48.03479430455636,48.12680569544365)&subset=Long(-4.775044831355318,-4.638355168644681)",
+    "https://drive.emodnet-geology.eu/geoserver/gtk/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=gtk%3Aseabed_substrate_250k&bbox=-4.774003164688652%2C48.03583597122302%2C-4.639396835311348%2C48.125764028776985%2CEPSG%3A4326&srsName=EPSG%3A4326&outputFormat=application%2Fjson&maxFeatures=5000"
+  ],
+  "sourceResponseSha256": [
+    "a1e5424189420c6b0278c251516c1e88aab4c45077b22c80cbaf199cca251ff1",
+    "3fafbbfbea03814768c2151257a4f55316bd2f07c518bc2e60360f84234a2970",
+    "3401b0d7b634ed1de3d45429b69d806d5c4e6eb1837015623b27aac7500ba114"
+  ],
+  "retrievedUtc": "2026-12-01T20:05:17.322873+00:00",
+  "layout": "little-endian float32 elevation; uint8 substrate/interpolation; row-major south to north, west to east"
+}

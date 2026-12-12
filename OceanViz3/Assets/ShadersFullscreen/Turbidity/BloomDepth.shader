@@ -12,6 +12,7 @@ Shader "Hidden/OceanViz3/BloomDepth"
         _BloomOffsetView2 ("Bloom Offset View 2", Float) = 0.47
         _BloomOffsetView3 ("Bloom Offset View 3", Float) = 0.47
         _BloomSampleCount ("Bloom Sample Count", Int) = 4
+		_BloomQuality ("Bloom Quality", Int) = 1
 
         _BloomWeightView0 ("Bloom Weight View 0", Float) = 1
         _BloomWeightView1 ("Bloom Weight View 1", Float) = 1
@@ -61,6 +62,7 @@ Shader "Hidden/OceanViz3/BloomDepth"
             float _BloomOffsetView2;
             float _BloomOffsetView3;
             int _BloomSampleCount;
+			int _BloomQuality;
             float _BloomWeightView0;
             float _BloomWeightView1;
             float _BloomWeightView2;
@@ -76,6 +78,41 @@ Shader "Hidden/OceanViz3/BloomDepth"
             float _DepthBloomWeightNear;
             float _DepthBloomWeightFar;
             float _DepthBloomExponent;
+
+			static const float2 BloomDirections[16] =
+			{
+				float2(1.0, 0.0),
+				float2(-1.0, 0.0),
+				float2(0.0, 1.0),
+				float2(0.0, -1.0),
+				float2(0.70710678, 0.70710678),
+				float2(-0.70710678, 0.70710678),
+				float2(0.70710678, -0.70710678),
+				float2(-0.70710678, -0.70710678),
+				float2(0.92387953, 0.38268343),
+				float2(-0.92387953, 0.38268343),
+				float2(0.92387953, -0.38268343),
+				float2(-0.92387953, -0.38268343),
+				float2(0.38268343, 0.92387953),
+				float2(-0.38268343, 0.92387953),
+				float2(0.38268343, -0.92387953),
+				float2(-0.38268343, -0.92387953)
+			};
+
+			int GetBloomDirectionCount()
+			{
+				if (_BloomQuality <= 0)
+				{
+					return 4;
+				}
+
+				if (_BloomQuality == 1)
+				{
+					return 8;
+				}
+
+				return 16;
+			}
 
             float ViewMask(float x, float2 minMax)
             {
@@ -207,17 +244,21 @@ Shader "Hidden/OceanViz3/BloomDepth"
 
                 float3 sourceColor = SampleSceneColor(uv);
                 float3 bloom = 0.0;
+				int bloomDirectionCount = GetBloomDirectionCount();
 
                 [loop]
                 for (int sampleIndex = 1; sampleIndex <= bloomSampleCount; sampleIndex++)
                 {
                     float sampleMultiplier = (float)sampleIndex;
-                    bloom += ExtractBloom(uv, float2(baseOffset.x * sampleMultiplier, 0.0), bloomCutoff, bloomWeight, viewMinMax, texelSize);
-                    bloom += ExtractBloom(uv, float2(-baseOffset.x * sampleMultiplier, 0.0), bloomCutoff, bloomWeight, viewMinMax, texelSize);
-                    bloom += ExtractBloom(uv, float2(0.0, baseOffset.y * sampleMultiplier), bloomCutoff, bloomWeight, viewMinMax, texelSize);
-                    bloom += ExtractBloom(uv, float2(0.0, -baseOffset.y * sampleMultiplier), bloomCutoff, bloomWeight, viewMinMax, texelSize);
+					[loop]
+					for (int directionIndex = 0; directionIndex < bloomDirectionCount; directionIndex++)
+					{
+						float2 direction = BloomDirections[directionIndex];
+						float2 sampleOffset = direction * baseOffset * sampleMultiplier;
+						bloom += ExtractBloom(uv, sampleOffset, bloomCutoff, bloomWeight, viewMinMax, texelSize);
+					}
                 }
-                bloom *= 1.0 / (4.0 * bloomSampleCount);
+				bloom *= 1.0 / ((float)bloomDirectionCount * bloomSampleCount);
 
                 float depthWeight = ComputeDepthWeight(uv);
 

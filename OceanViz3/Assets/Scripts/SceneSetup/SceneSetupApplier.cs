@@ -82,6 +82,19 @@ namespace OceanViz3
             }
             api.SetViewCount(viewsCount);
 
+            // Water current strength (after the location, which resets it)
+            if (setup.waterCurrentStrength != SceneSetupFileV1.UnsetWaterCurrentStrength)
+            {
+                if (setup.waterCurrentStrength < LocationScript.MinWaterCurrentStrength ||
+                    setup.waterCurrentStrength > LocationScript.MaxWaterCurrentStrength)
+                {
+                    Debug.LogError("[SceneSetupApplier] waterCurrentStrength " + setup.waterCurrentStrength +
+                        " is outside " + LocationScript.MinWaterCurrentStrength + "-" + LocationScript.MaxWaterCurrentStrength + "; clamping it.");
+                }
+                api.SetWaterCurrentStrength(Mathf.Clamp(setup.waterCurrentStrength,
+                    LocationScript.MinWaterCurrentStrength, LocationScript.MaxWaterCurrentStrength));
+            }
+
             // Groups
             if (setup.groups != null)
             {

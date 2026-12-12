@@ -83,10 +83,17 @@ namespace OceanViz3
         public float3 BoundsSize;
         /// <summary>Collider-derived shape and hardness used to keep boids inside the school boundary</summary>
         public BoidBoundaryData Boundary;
-        /// <summary>Current number of boids in the school</summary>
+        /// <summary>Number of boids currently spawned for the school</summary>
         public int Count;
-        /// <summary>Target number of boids for this school</summary>
+        /// <summary>Population of the school: the boids it has while it is spawned</summary>
         public int RequestedCount;
+        /// <summary>
+        /// When set, the school only keeps its boids while its bounds are within the boids' culling distance of the
+        /// camera; further away it holds none, so far schools cost almost nothing (see BoidSchoolSpawnSystem).
+        /// </summary>
+        public bool SpawnOnlyInCameraRange;
+        /// <summary>Whether the school currently counts as within camera range and keeps its boids</summary>
+        public bool InCameraRange;
         /// <summary>Flag indicating if the school should be destroyed</summary>
         public bool DestroyRequested;
         /// <summary>Number of LOD levels available for this boid school</summary>

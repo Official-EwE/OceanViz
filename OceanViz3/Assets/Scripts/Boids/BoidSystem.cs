@@ -259,12 +259,16 @@ namespace OceanViz3
             var localToWorldLookup = SystemAPI.GetComponentLookup<LocalToWorld>(true);
             var schoolRuntimeLookup = SystemAPI.GetComponentLookup<BoidSchoolRuntimeData>(true);
             SeabedSurfaceData seabedSurfaceData = default;
-            if (seabedBoidCount > 0)
+            int seabedSurfaceCount = seabedSurfaceQuery.CalculateEntityCount();
+            Assert.IsTrue(seabedSurfaceCount <= 1, "BoidSystem expects at most one SeabedSurfaceData singleton.");
+            bool hasSeabedSurface = seabedSurfaceCount == 1;
+            if (hasSeabedSurface)
             {
                 seabedSurfaceData = seabedSurfaceQuery.GetSingleton<SeabedSurfaceData>();
-                Assert.IsTrue(seabedSurfaceData.HeightmapDataBlobRef.IsCreated, "BoidSystem found seabed-bound boids without valid terrain surface height data.");
-                Assert.IsTrue(seabedSurfaceData.NormalDataBlobRef.IsCreated, "BoidSystem found seabed-bound boids without valid terrain surface normal data.");
+                Assert.IsTrue(seabedSurfaceData.HeightmapDataBlobRef.IsCreated, "BoidSystem found a seabed surface without valid height data.");
+                Assert.IsTrue(seabedSurfaceData.NormalDataBlobRef.IsCreated, "BoidSystem found a seabed surface without valid normal data.");
             }
+            Assert.IsTrue(seabedBoidCount == 0 || hasSeabedSurface, "BoidSystem found seabed-bound boids without a seabed surface.");
 
             NativeArray<BoidSchoolRuntimeData> schoolRuntimeData = schoolRuntimeQuery.ToComponentDataArray<BoidSchoolRuntimeData>(Allocator.TempJob);
             NativeParallelHashMap<int, int> schoolIndexToRuntimeIndex = new NativeParallelHashMap<int, int>(math.max(1, schoolRuntimeData.Length), Allocator.TempJob);
@@ -330,6 +334,8 @@ namespace OceanViz3
                     schoolIndexToRuntimeIndex,
                     targetPositions,
                     waterCurrentSettings,
+                    hasSeabedSurface,
+                    seabedSurfaceData,
                     hoverIndexWriter,
                     sharedEnvironmentJobHandle);
                 combinedBoidHandle = JobHandle.CombineDependencies(combinedBoidHandle, openWaterHandle);
@@ -420,6 +426,8 @@ namespace OceanViz3
             NativeParallelHashMap<int, int> schoolIndexToRuntimeIndex,
             NativeArray<float3> targetPositions,
             WaterCurrentSettings waterCurrentSettings,
+            bool hasSeabedSurface,
+            SeabedSurfaceData seabedSurfaceData,
             HoverSpatialIndexWriter hoverIndexWriter,
             JobHandle dependency)
         {
@@ -495,6 +503,8 @@ namespace OceanViz3
                 SchoolIndexToRuntimeIndex = schoolIndexToRuntimeIndex,
                 TargetPositions = targetPositions,
                 WaterCurrent = waterCurrentSettings,
+                HasSeabedSurface = hasSeabedSurface,
+                SeabedSurface = seabedSurfaceData,
                 DeltaTime = deltaTime,
                 ElapsedTime = elapsedTime
             };
@@ -846,10 +856,15 @@ namespace OceanViz3
             [ReadOnly] public NativeParallelHashMap<int, int> SchoolIndexToRuntimeIndex;
             [ReadOnly] public NativeArray<float3> TargetPositions;
             [ReadOnly] public WaterCurrentSettings WaterCurrent;
+            [ReadOnly] public bool HasSeabedSurface;
+            [ReadOnly] public SeabedSurfaceData SeabedSurface;
             [ReadOnly] public float DeltaTime;
             [ReadOnly] public float ElapsedTime;
 
             private const float BoundsForce = 0.01f;
+            private const float MinimumSeabedClearance = 0.3f;
+            // Height above the clearance floor where descending boids start levelling out.
+            private const float SeabedAvoidanceBand = 2.0f;
 
             void Execute([ChunkIndexInQuery] int chunkIndexInQuery, [EntityIndexInChunk] int entityIndexInChunk, Entity entity, ref LocalToWorld localToWorld, ref BoidUnique boidUnique, in BoidSchoolMember boidSchoolMember)
             {
@@ -976,6 +991,9 @@ namespace OceanViz3
                 }
 
                 ApplyBoundarySteering(runtimeData, currentPosition, ref nextHeading);
+                float3 localScale = localToWorld.Value.Scale();
+                float seabedClearance = math.max(MinimumSeabedClearance, runtimeData.MeshLargestDimension * math.cmax(localScale) * 0.5f);
+                ApplySeabedSteering(currentPosition, seabedClearance, ref nextHeading);
 
                 float angle = math.acos(math.clamp(math.dot(math.normalize(forward), math.normalize(nextHeading)), -1.0f, 1.0f));
                 float maxAngleThisFrame = runtimeData.MaxTurnRate * DeltaTime;
@@ -998,7 +1016,6 @@ namespace OceanViz3
                     }
                 }
 
-                float3 localScale = localToWorld.Value.Scale();
                 float3 swimVelocity = nextHeading * runtimeData.DefaultMoveSpeed * boidUnique.MoveSpeedModifier;
                 float3 currentVelocity = WaterCurrentUtility.SampleHorizontalCurrentVelocity(
                     WaterCurrent,
@@ -1012,10 +1029,58 @@ namespace OceanViz3
                     runtimeData.Predator);
                 float3 nextPosition = currentPosition + ((swimVelocity + currentVelocity) * DeltaTime);
                 nextPosition = ApplyBoundaryPositionCorrection(runtimeData, currentPosition, nextPosition, ref nextHeading);
+                nextPosition = KeepAboveSeabed(nextPosition, seabedClearance, forward, ref nextHeading);
                 localToWorld.Value = float4x4.TRS(
                     nextPosition,
                     quaternion.LookRotationSafe(nextHeading, math.up()),
                     localScale);
+            }
+
+            // Soft habitat bounds let boids overshoot, so the seabed itself is a separate floor:
+            // boids level out as they approach it and are never moved below it.
+            private void ApplySeabedSteering(float3 currentPosition, float clearance, ref float3 nextHeading)
+            {
+                if (!HasSeabedSurface || nextHeading.y >= 0.0f)
+                {
+                    return;
+                }
+
+                if (!SeabedSurfaceUtility.TrySampleSeabedHeight(SeabedSurface, currentPosition, out float seabedHeight))
+                {
+                    return;
+                }
+
+                float heightAboveFloor = currentPosition.y - (seabedHeight + clearance);
+                float levelling = math.saturate(1.0f - heightAboveFloor / SeabedAvoidanceBand);
+                float3 levelledHeading = new float3(nextHeading.x, nextHeading.y * (1.0f - levelling), nextHeading.z);
+                nextHeading = math.normalizesafe(levelledHeading, nextHeading);
+            }
+
+            private float3 KeepAboveSeabed(float3 nextPosition, float clearance, float3 forward, ref float3 nextHeading)
+            {
+                if (!HasSeabedSurface)
+                {
+                    return nextPosition;
+                }
+
+                if (!SeabedSurfaceUtility.TrySampleSeabedHeight(SeabedSurface, nextPosition, out float seabedHeight))
+                {
+                    return nextPosition;
+                }
+
+                float floor = seabedHeight + clearance;
+                if (nextPosition.y >= floor)
+                {
+                    return nextPosition;
+                }
+
+                nextPosition.y = floor;
+                if (nextHeading.y < 0.0f)
+                {
+                    float3 horizontalForward = math.normalizesafe(new float3(forward.x, 0.0f, forward.z), new float3(0.0f, 0.0f, 1.0f));
+                    nextHeading = math.normalizesafe(new float3(nextHeading.x, 0.0f, nextHeading.z), horizontalForward);
+                }
+                return nextPosition;
             }
 
             private static void ApplyBoundarySteering(in BoidSchoolRuntimeData runtimeData, float3 currentPosition, ref float3 nextHeading)

@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "identifier": "nazare-emodnet-2024",
+  "displayName": "Nazar\u00e9 Canyon, Portugal",
+  "rows": 88,
+  "columns": 114,
+  "minimumEastMetres": -5054.986221172008,
+  "minimumNorthMetres": -5030.908937936011,
+  "eastSpacingMetres": 89.46878265624764,
+  "northSpacingMetres": 115.65307898025549,
+  "centerLongitude": -9.15,
+  "centerLatitude": 39.6,
+  "verticalDatum": "Lowest Astronomical Tide (LAT)",
+  "attribution": "EMODnet DTM 2024; EMODnet Geology / GTK.",
+  "substrateReferences": [
+    "\"Mesh Atlantic, 2013. Broad-scale Seabed Habitats Map - Pen\u00ednsula Ib\u00e9rica. Mesh Atlantic Blue Box, 2013\"."
+  ],
+  "substrateDataset": "GTK EMODnet2 Geology WP3 Substrate archive (26 February 2015), 1:250,000 layer",
+  "substrateAccessComments": [
+    "Based on maps by the Portuguese Hydrographic Institute-Instituto Hidrogr\u00e1fico (IH), 1:500 000 scale, with the distribution of the surficial sediments on the Portuguese continental shelf."
+  ],
+  "sourceUrls": [
+    "https://erddap.emodnet.eu/erddap/info/bathymetry_dtm_2024/index.csv",
+    "https://erddap.emodnet.eu/erddap/griddap/bathymetry_dtm_2024.csv?elevation%5B(39.55503597122302):1:(39.64496402877698)%5D%5B(-9.20835594546694):1:(-9.091644054533061)%5D,value_count%5B(39.55503597122302):1:(39.64496402877698)%5D%5B(-9.20835594546694):1:(-9.091644054533061)%5D,interpolation_flag%5B(39.55503597122302):1:(39.64496402877698)%5D%5B(-9.20835594546694):1:(-9.091644054533061)%5D,stdev%5B(39.55503597122302):1:(39.64496402877698)%5D%5B(-9.20835594546694):1:(-9.091644054533061)%5D,cdi_index%5B(39.55503597122302):1:(39.64496402877698)%5D%5B(-9.20835594546694):1:(-9.091644054533061)%5D,elevation_min%5B(39.55503597122302):1:(39.64496402877698)%5D%5B(-9.20835594546694):1:(-9.091644054533061)%5D,elevation_max%5B(39.55503597122302):1:(39.64496402877698)%5D%5B(-9.20835594546694):1:(-9.091644054533061)%5D",
+    "https://gtkdata.gtk.fi/arcgis/rest/services/EMODnet/EMODnet_Geology/MapServer/2/query?f=geojson&geometry=%7B%22xmin%22%3A+-9.20835594546694%2C+%22ymin%22%3A+39.55503597122302%2C+%22xmax%22%3A+-9.091644054533061%2C+%22ymax%22%3A+39.64496402877698%2C+%22spatialReference%22%3A+%7B%22wkid%22%3A+4326%7D%7D&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=%2A&returnGeometry=true&spatialRel=esriSpatialRelIntersects&resultRecordCount=5000"
+  ],
+  "sourceResponseSha256": [
+    "c2cd2db97ffbf602ef4ca03e80df5a9448d6f0c9d8ec49f826fde6bb314ddc83",
+    "72685b1367e5ca1ead083552257d24c4cae04919d979becc292ab179f1731644",
+    "cec5b99ee3252e59c85a6871c9b080eda7df982b2e3007490b0dea49a37a919f"
+  ],
+  "retrievedUtc": "2026-10-19T09:46:42.060777+00:00",
+  "layout": "little-endian float32 elevation; uint8 substrate/interpolation; row-major south to north, west to east"
+}

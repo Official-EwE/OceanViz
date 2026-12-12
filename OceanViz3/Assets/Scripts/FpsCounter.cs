@@ -4,7 +4,7 @@ namespace OceanViz3
 {
 
 /// <summary>
-/// Displays a lightweight frames-per-second counter in the top-left corner.
+/// Displays a lightweight frames-per-second counter in the top-right corner.
 /// </summary>
 public sealed class FpsCounter : MonoBehaviour
 {
@@ -25,6 +25,17 @@ public sealed class FpsCounter : MonoBehaviour
 	public void SetVisible(bool visible)
 	{
 		enabled = visible;
+	}
+
+	public bool ContainsScreenPosition(Vector2 screenPosition)
+	{
+		if (!isActiveAndEnabled)
+		{
+			return false;
+		}
+		float counterX = Screen.width - CounterWidth - ScreenMargin;
+		float counterY = Screen.height - CounterHeight - ScreenMargin;
+		return new Rect(counterX, counterY, CounterWidth, CounterHeight).Contains(screenPosition);
 	}
 
 	private void OnEnable()

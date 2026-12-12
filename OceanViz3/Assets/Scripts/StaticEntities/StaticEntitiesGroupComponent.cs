@@ -28,9 +28,23 @@ namespace OceanViz3
         public bool DestroyRequested;
         
         /// <summary>
-        /// Requested number of deterministic habitat sites for this group
+        /// Requested population (the population slider): the number of sites on the playable tile and mesh habitats
         /// </summary>
         public int RequestedCount;
+
+        /// <summary>
+        /// Sites per requested entity, at least 1. Seabed species continue onto the tiles around the playable tile at
+        /// the same density, which needs more sites than the requested population. Set by StaticEntityDataSetupSystem.
+        /// </summary>
+        public float SiteCountScale;
+
+        /// <summary>
+        /// Number of deterministic habitat sites the requested population needs, including the surrounding tiles
+        /// </summary>
+        public int TargetSiteCount
+        {
+            get { return (int)math.round(RequestedCount * (double)SiteCountScale); }
+        }
 
         /// <summary>
         /// True after the requested population is lowered and until site trimming or generation reaches that target.
@@ -50,17 +64,12 @@ namespace OceanViz3
         public int GeneratedCount;
 
         /// <summary>
-        /// Index used to spread camera-distance reconciliation over multiple updates.
-        /// </summary>
-        public int StreamingScanIndex;
-
-        /// <summary>
         /// Camera position used by the current streaming scan.
         /// </summary>
         public float3 StreamingScanCameraPosition;
 
         /// <summary>
-        /// True while spawn sites are being reconciled with camera distance.
+        /// True while spawn sites are being reconciled with camera distance, until every entity change is applied.
         /// </summary>
         public bool StreamingRefreshRequested;
 
@@ -70,9 +79,20 @@ namespace OceanViz3
         public int ShaderUpdateScanIndex;
         
         /// <summary>
-        /// Number of active LOD levels (negative if not yet determined)
+        /// Number of mesh variants (model1.glb, model2.glb, ...) in the prototype's RenderMeshArray.
+        /// Each spawn site picks one. Zero until StaticEntitiesGroup has loaded the meshes.
         /// </summary>
-        public int NumberOfLODs;
+        public int MeshVariantCount;
+
+        /// <summary>
+        /// Number of mesh LOD levels loaded for this group (1 when only LOD0 exists, up to 3 with LOD1/LOD2).
+        /// </summary>
+        public int MeshLODCount;
+
+        /// <summary>
+        /// Effective culling distance used by the last streaming scan, so turbidity changes trigger a refresh.
+        /// </summary>
+        public float LastEffectiveCullingDistance;
         
         /// <summary>
         /// Number of active views
@@ -137,37 +157,47 @@ namespace OceanViz3
         public int HeightmapHeight;
         
         /// <summary>
-        /// Flag to indicate if splatmap should be used for spawning
+        /// True when the species has suitable seabed on this location's terrain
         /// </summary>
-        public bool UseSplatmap;
-        
-        /// <summary>
-        /// Reference to splatmap data blob
-        /// </summary>
-        public BlobAssetReference<ByteBlob> SplatmapDataBlobRef;
-        
-        /// <summary>
-        /// Splatmap width
-        /// </summary>
-        public int SplatmapWidth;
-        
-        /// <summary>
-        /// Splatmap height
-        /// </summary>
-        public int SplatmapHeight;
+        public bool UseTerrainPlacement;
 
         /// <summary>
-        /// First valid splatmap pixel, prepared once for deterministic fallback placement.
+        /// Cumulative suitability per placement field cell, owned by the location data cache
         /// </summary>
-        public int FallbackSplatmapIndex;
-        
+        public BlobAssetReference<FloatBlob> PlacementWeightsBlobRef;
+
+        /// <summary>
+        /// Sum of all cell suitability weights
+        /// </summary>
+        public float PlacementTotalWeight;
+
+        /// <summary>
+        /// Placement field cells per terrain side
+        /// </summary>
+        public int PlacementResolution;
+
+        /// <summary>
+        /// Placement field cell size in metres
+        /// </summary>
+        public float PlacementCellSize;
+
+        /// <summary>
+        /// 0 = grow upright, 1 = lie on the local ground slope
+        /// </summary>
+        public float GroundAlignment;
+
+        /// <summary>
+        /// 0 = even spread, 1 = distinct patches from the patch noise
+        /// </summary>
+        public float Patchiness;
+
         /// <summary>
         /// Noise offset for this group
         /// </summary>
         public float3 GroupNoiseOffset;
-        
+
         /// <summary>
-        /// Noise scale factor
+        /// Patch noise feature size in metres
         /// </summary>
         public float NoiseScale;
         
@@ -211,7 +241,8 @@ namespace OceanViz3
     }
 
     /// <summary>
-    /// Buffer element to hold the names of valid habitats for a static entity group.
+    /// Buffer element to hold the mesh habitat names a static entity group may spawn on (for example WaterSurface).
+    /// Seabed placement on terrain follows the species placement rules instead.
     /// </summary>
     public struct StaticEntityHabitat : IBufferElementData
     {
@@ -236,6 +267,8 @@ namespace OceanViz3
         public float3 Position;
         public quaternion Rotation;
         public float3 Scale;
+        /// <summary>Index of the mesh variant shown at this site, stable for the site's lifetime.</summary>
+        public int MeshVariantIndex;
         public Entity SpawnedEntity;
 
         public float4x4 CreateLocalToWorld()
@@ -253,18 +286,19 @@ namespace OceanViz3
     }
 
     /// <summary>
-    /// Blob asset for storing float array data (e.g. heightmap)
+    /// Tracks mesh variant and active LOD level for static entities whose species provides authored LOD meshes.
+    /// </summary>
+    public struct StaticEntityLODComponent : IComponentData
+    {
+        public int MeshVariantIndex;
+        public int CurrentLOD;
+    }
+
+    /// <summary>
+    /// Blob asset for storing float array data (heightmaps and cumulative placement weights)
     /// </summary>
     public struct FloatBlob
     {
         public BlobArray<float> Values;
-    }
-
-    /// <summary>
-    /// Blob asset for storing byte array data (e.g. splatmap)
-    /// </summary>
-    public struct ByteBlob
-    {
-        public BlobArray<byte> Values;
     }
 } 

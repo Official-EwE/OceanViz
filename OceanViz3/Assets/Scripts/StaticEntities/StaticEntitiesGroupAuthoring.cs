@@ -43,9 +43,12 @@ namespace OceanViz3
                     Count = 0,
                     GeneratedCount = 0,
                     RequestedCount = authoring.InitialCount,
+                    SiteCountScale = 1.0f, // Set by StaticEntityDataSetupSystem
                     PopulationReductionInProgress = false,
                     DestroyRequested = false,
-                    NumberOfLODs = -1, // Will be determined at runtime
+                    MeshVariantCount = 0, // Set at runtime once StaticEntitiesGroup has loaded the meshes
+                    MeshLODCount = 1,
+                    LastEffectiveCullingDistance = 0.0f,
 
                     // Shader Properties
                     ShaderUpdateRequested = false,
@@ -66,12 +69,14 @@ namespace OceanViz3
                     HeightmapWidth = 0,
                     HeightmapHeight = 0,
                     HeightmapDataBlobRef = BlobAssetReference<FloatBlob>.Null, // Initialize as Null
-                    UseSplatmap = false,
-                    SplatmapWidth = 0,
-                    SplatmapHeight = 0,
-                    SplatmapDataBlobRef = BlobAssetReference<ByteBlob>.Null, // Initialize as Null
-                    FallbackSplatmapIndex = -1,
-                    NoiseScale = 6.0f, // Default, can be adjusted by setup system if needed
+                    UseTerrainPlacement = false,
+                    PlacementWeightsBlobRef = BlobAssetReference<FloatBlob>.Null,
+                    PlacementTotalWeight = 0f,
+                    PlacementResolution = 0,
+                    PlacementCellSize = 0f,
+                    GroundAlignment = 0f,
+                    Patchiness = 0f,
+                    NoiseScale = 6.0f, // Default, replaced by the species patch size during setup
                     GroupNoiseOffset = float3.zero, // Default, assigned unique value by setup system
                     
                     // Mesh Habitat Settings

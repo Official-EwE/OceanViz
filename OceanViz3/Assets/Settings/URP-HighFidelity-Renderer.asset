@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Turbidity
   m_EditorClassIdentifier: 
   m_Active: 1
-  injectionPoint: 550
+  injectionPoint: 450
   fetchColorBuffer: 1
   requirements: 0
   passMaterial: {fileID: 2100000, guid: 50b51261b61ba9648903b3531f6271c1, type: 2}
@@ -35,7 +35,7 @@ MonoBehaviour:
   m_Active: 1
   m_Settings:
     AOMethod: 0
-    Downsample: 0
+    Downsample: 1
     AfterOpaque: 0
     Source: 1
     NormalSamples: 2
@@ -140,7 +140,7 @@ MonoBehaviour:
   m_Name: Bloom
   m_EditorClassIdentifier: 
   m_Active: 1
-  injectionPoint: 550
+  injectionPoint: 450
   fetchColorBuffer: 1
   requirements: 0
   passMaterial: {fileID: 2100000, guid: 4e8b6574a44d42f40bbf3c77ed319d86, type: 2}

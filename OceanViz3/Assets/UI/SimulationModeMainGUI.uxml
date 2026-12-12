@@ -1,6 +1,90 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:uie="UnityEditor.UIElements" xsi="http://www.w3.org/2001/XMLSchema-instance" engine="UnityEngine.UIElements" editor="UnityEditor.UIElements" noNamespaceSchemaLocation="../../UIElementsSchema/UIElements.xsd" editor-extension-mode="False">
     <ui:Template name="TurbidityRow" src="project://database/Assets/UI/TurbidityRow.uxml?fileID=9197481963319205126&amp;guid=7c857c9b9c0f50f4dab97a5bc23dfddf&amp;type=3#TurbidityRow" />
+    <Style src="ProceduralGeneration.uss" />
     <ui:VisualElement name="MainGUI" style="flex-grow: 1; flex-direction: row;">
+        <ui:VisualElement name="TerrainPreviewSidebar" style="display: none; width: 360px; min-width: 360px; background-color: rgb(48, 48, 48); flex-direction: column; padding-left: 10px; padding-right: 10px; padding-top: 10px; padding-bottom: 10px;">
+            <ui:Label text="Terrain Preview" class="procedural-title" />
+            <ui:VisualElement style="flex-direction: row; margin-bottom: 8px;">
+                <ui:Button text="Color Gradient" name="PreviewColorGradientButton" style="flex-grow: 1;" tooltip="Show relief on a fixed 200 metre colour span above each patch minimum, with slope shading. Flatter patches occupy fewer colours; relief above 200 metres uses red. Water and post-processing are hidden." />
+                <ui:Button text="Rendered" name="PreviewRenderedButton" style="flex-grow: 1;" tooltip="Show terrain materials, lighting and loose rocks. Water and post-processing stay hidden while previewing." />
+            </ui:VisualElement>
+            <ui:Button text="Material Types" name="PreviewMaterialTypesButton" style="height: 24px; margin-bottom: 4px;" tooltip="Show rock, sand, coarse sediment and mud coverage. The legend explains the colours." />
+            <ui:Label text="Rock: slate grey    Sand: gold&#xA;Coarse sediment: brown    Mud: dark brown" name="PreviewMaterialLegend" style="display: none; white-space: normal; margin-bottom: 8px;" />
+            <ui:Label name="PreviewHeightLegend" class="procedural-note" style="display: none;" tooltip="All patches share this elevation scale. Imported heights use LAT, the low-tide reference. Deeper values stay blue; shallower values stay red. This changes preview colours only." />
+            <ui:ScrollView name="TerrainPreviewSettingsScroll" horizontal-scroller-visibility="Hidden" style="flex-grow: 1;">
+                <ui:Foldout text="Terrain Source" value="true" class="procedural-section" tooltip="Choose the starting seabed: an invented shape or real public depth and mapped surface materials. Coordinates select the centre of a 640 x 640 m patch. Other layers modify this base when enabled; Generate applies the settings.">
+                    <ui:DropdownField label="Terrain Source" name="ProceduralTerrainSource" tooltip="Synthetic builds an invented seabed. Public seabed data uses real depth and mapped substrate at original scale. Generate downloads missing areas in European waters and saves them for offline reuse." />
+                    <ui:VisualElement name="ProceduralPatchSettings">
+                        <ui:DropdownField label="Place Preset" name="ProceduralSourcePlace" tooltip="Choose a canyon patch with substantial relief and bundled depth/material data for offline use. Custom coordinates let you explore other areas." />
+                        <ui:VisualElement class="coordinate-fields-row">
+                            <ui:VisualElement class="coordinate-fields">
+                                <ui:DoubleField label="Latitude (degrees)" name="ProceduralSourceLatitude" value="43.65" tooltip="WGS84 latitude in decimal degrees. Positive is north, negative is south. Default: 43.65 N, Capbreton Canyon. Press Enter or leave the field to apply." />
+                                <ui:DoubleField label="Longitude (degrees)" name="ProceduralSourceLongitude" value="-1.62" tooltip="WGS84 longitude in decimal degrees. Positive is east, negative is west. Default: -1.62, meaning 1.62 W at Capbreton Canyon. Generate downloads missing areas in European waters." />
+                            </ui:VisualElement>
+                            <ui:Button text="Map" name="ProceduralPickCoordinates" tooltip="Pick a location within the green public-material coverage. The complete patch must pass a depth/material check before Confirm fills the fields. Missing data is downloaded; Cancel keeps the original coordinates." />
+                        </ui:VisualElement>
+                        <ui:Label name="ProceduralSourceInfo" class="procedural-note" tooltip="The preview covers 640 x 640 metres. Sample spacing is the distance between original depth samples; finer mesh points are interpolated. LAT means Lowest Astronomical Tide, a low-tide height reference rather than mean sea level. Attribution identifies the data providers." />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="ProceduralBaseShapeSettings">
+                        <ui:DropdownField label="Terrain Shape" name="ProceduralTerrainShape" tooltip="Shore drops smoothly from the waterline near the playable tile's north edge. Slope rises in a chosen direction and eases into a shelf and a plain. Flat is a gently undulating seabed. Canyon is a large winding canyon whose floor holds the playable tile." />
+                        <ui:Slider label="Depth (m)" name="ProceduralDepth" low-value="5" high-value="200" value="102.5" show-input-field="true" tooltip="Depth below water at the playable tile's centre before formation and erosion. For Shore it is the offshore plain depth." />
+                        <ui:Slider label="Slope Rise (m / 100 m)" name="ProceduralSlopeSteepness" low-value="0" high-value="50" value="5" show-input-field="true" tooltip="Elevation gained per 100 horizontal metres through the playable tile's centre. The slope eases into a shelf that stays below water and a plain below." />
+                        <ui:SliderInt label="Rise Direction (deg)" name="ProceduralSlopeDirection" low-value="0" high-value="359" value="0" show-input-field="true" tooltip="Direction in which the seabed rises: 0 = north, 90 = east, 180 = south, 270 = west." />
+                    </ui:VisualElement>
+                    <ui:DropdownField label="Rock Type" name="ProceduralRockType" tooltip="The kind of rock shown where the seabed is bare rock, and how rocky Procedural Formation shapes it (such as stepped sandstone ledges, granite domes or basalt crags). Auto uses the rock mapped at the chosen coordinates (EMODnet Geology) and falls back to Generic rock where nothing is mapped. Pick a rock yourself to override it." />
+                    <ui:Label name="ProceduralRockInfo" class="procedural-note" tooltip="What the seabed geology map says at these coordinates and which rock is used. The map is coarse (1:200,000 to 1:5,000,000), so treat it as a regional indication rather than a survey of this exact spot." />
+                </ui:Foldout>
+                <ui:VisualElement class="procedural-section procedural-layer">
+                    <ui:Foldout text="Procedural Formation" name="ProceduralFormationSection" value="true" class="procedural-layer-foldout" tooltip="Add material-aware generated seabed forms to the starting terrain. Rock forms craggy outcrops, ledges and fractures shaped by Rock Type; sand forms smooth sweeping banks and current-aligned sand waves; coarse sediment forms lumpy gravel hummocks; mud forms calm plains with soft gullies on steeper slopes. Material borders wobble organically so rock outcrops emerge naturally from sediment. This shapes the starting terrain before runoff or marine transport; it does not simulate moving water.">
+                        <ui:Slider label="Feature Width (m)" name="ProceduralFormationWidth" low-value="10" high-value="3200" value="100" show-input-field="true" tooltip="Horizontal width of the main outcrops, banks and hollows. Finer crags, sand waves and gullies scale with this width, so smaller values give finer detail." />
+                        <ui:Slider label="Detail Variance" name="ProceduralFormationVariance" low-value="0" high-value="1" value="0.52" show-input-field="true" tooltip="How much the formation changes between regions a few hundred metres across. Higher values give some regions coarse, broad relief and others fine, busy detail, and make some regions rougher and others calmer. Zero gives uniform detail everywhere." />
+                        <ui:Slider label="Terrain Relief (m)" name="ProceduralTerrainRelief" low-value="0" high-value="1200" value="3" show-input-field="true" tooltip="Vertical strength of the formation layer. Larger values make outcrops and banks taller and hollows deeper without changing their width." />
+                        <ui:Slider label="Material Influence" name="ProceduralFormationMaterialStrength" low-value="0" high-value="1" value="0.76" show-input-field="true" tooltip="How strongly generated outcrops, crevices and slopes adjust exposed rock and sediment coverage, while keeping flat sand and mud plains as sediment. Zero keeps the base classification; it does not disable formation heights." />
+                        <ui:Slider label="Erosion Strength" name="ProceduralTerrainErosionStrength" low-value="0" high-value="0.5" value="0.315" show-input-field="true" tooltip="Depth of carved formation detail: rock crags and fracture crevices, current-aligned sand waves, gravel hummocks and steep-slope gullies. Zero leaves only the broad forms." />
+                        <ui:Slider label="Gully Strength" name="ProceduralTerrainGullyStrength" low-value="0" high-value="1" value="0.39" show-input-field="true" tooltip="Complexity of secondary detail: cross-fractures in rock, wave sinuosity in sand, and gully branching on steep sediment or mudstone slopes. This is an artistic shaping control, not a water-flow measurement." />
+                    </ui:Foldout>
+                    <ui:Toggle name="ProceduralFormationEnabled" value="true" class="procedural-layer-toggle" />
+                </ui:VisualElement>
+                <ui:Foldout text="Sediment Layers" value="true" class="procedural-section" tooltip="Set assumed starting supplies of sand, gravel and mud above permanent rock. Imported and formed material coverage guides where each deposit starts; these depths are not downloaded measurements. Deposits begin below the starting surface, preserving its height. Runoff and marine layers can move this finite supply and expose rock underneath.">
+                    <ui:Slider label="Sand Grain (mm)" name="ProceduralSedimentSandGrainSize" low-value="0.1" high-value="1" value="0.3" show-input-field="true" tooltip="Diameter of the assumed sand grains. It affects how easily sand starts moving and how quickly suspended sand settles." />
+                    <ui:Slider label="Surface Sand (m)" name="ProceduralSedimentSandDepth" low-value="0" high-value="2" value="0.6" show-input-field="true" tooltip="Maximum assumed starting sand thickness, weighted by surface coverage. Buried sand uses half this depth. All starting deposits thin together where source or formation calls for exposed rock. Zero supplies no initial sand. These are assumptions, not measured geology." />
+                    <ui:Slider label="Surface Gravel (m)" name="ProceduralSedimentCoarseDepth" low-value="0" high-value="2" value="0.25" show-input-field="true" tooltip="Maximum assumed starting gravel thickness, weighted by surface coverage. Basal gravel uses half this depth. All starting deposits thin together to preserve source or formation rock exposure. Gravel can move under strong flow or on steep slopes." />
+                    <ui:Slider label="Surface Mud (m)" name="ProceduralSedimentMudDepth" low-value="0" high-value="2" value="0.35" show-input-field="true" tooltip="Maximum assumed starting cohesive mud thickness, weighted by surface coverage. Starting cover thins where rock should be exposed. Mud has its own erosion threshold and slow settling. Deposits start below the input surface, preserving seabed height." />
+                </ui:Foldout>
+                <ui:VisualElement class="procedural-section procedural-layer">
+                    <ui:Foldout text="Runoff Erosion" name="ProceduralRunoffSection" value="true" class="procedural-layer-foldout" tooltip="Reshape terrain with accelerated runoff after formation. Flow moves loose sand, gravel and mud, and can wear exposed rock into new sediment. Runoff can carry material out of the patch; remaining deposits settle down steep faces. Strength controls runoff, duration and rock wear. This is a terrain-authoring effect, not an underwater current simulation.">
+                        <ui:Slider label="Strength" name="ProceduralHydraulicErosionStrength" low-value="0" high-value="1" value="0.5" show-input-field="true" tooltip="Accelerated runoff shapes the terrain and moves sediment. Higher values increase runoff, exposure time and bounded wear of exposed rock into sand, gravel and mud. At 1: 60 simulated seconds and up to 4 m local rock wear. Cover protects rock. Zero skips the pass; this is an artistic terrain process, not calibrated marine physics." />
+                    </ui:Foldout>
+                    <ui:Toggle name="ProceduralRunoffEnabled" value="true" class="procedural-layer-toggle" />
+                </ui:VisualElement>
+                <ui:Foldout text="Water Current" value="true" class="procedural-section" tooltip="The location's main current. Marine Sediment moves material with it, and the generated location's visible water current (plant sway, small-fish drift) follows it: its Water Current strength is the speed divided by 0.75 m/s, from 0 to 2. With public seabed data it can come from real-world ocean data instead of the sliders.">
+                    <ui:Toggle label="Real-World Current" name="ProceduralRealWorldCurrent" value="true" tooltip="Use the real current at these coordinates from the Copernicus Marine global ocean model (no account needed): the 1993-2016 yearly mean flow plus a typical tidal peak, near the seabed for sediment and at the camera's start depth for the visible current. The first Generate at a new spot asks about 100 small questions to the service (a few seconds), then saves the answer for offline reuse. Where no value is available, the sliders below are used and a warning says why." />
+                    <ui:Slider label="Current Speed (m/s)" name="ProceduralCurrentSpeed" low-value="0" high-value="2" value="0.75" show-input-field="true" tooltip="Typical peak speed of the horizontal current. Stronger currents move exposed sand, gravel and mud once their movement thresholds are reached, and make plants sway and small fish drift more (0.75 m/s gives Water Current strength 1). Filled from real-world data after Generate when Real-World Current is on." />
+                    <ui:SliderInt label="Current Direction (deg)" name="ProceduralCurrentDirection" low-value="0" high-value="359" value="90" show-input-field="true" tooltip="Main direction towards which the current flows: 0 = north, 90 = east, 180 = south, 270 = west. Plant sway and small-fish drift in the generated location follow it. Filled from real-world data after Generate when Real-World Current is on." />
+                    <ui:Label name="ProceduralCurrentInfo" class="procedural-note" tooltip="Where the current comes from. Ocean model cells are about 9 km wide while the location is 640 m, so the real-world current is a regional value: local effects of headlands, canyons and channels are missing. Tides come from a global tide model, sampled over one spring-tide and one neap-tide half day." />
+                </ui:Foldout>
+                <ui:VisualElement class="procedural-section procedural-layer">
+                    <ui:Foldout text="Marine Sediment" name="ProceduralMarineSection" value="true" class="procedural-layer-foldout" tooltip="Sort exposed sand, gravel and mud under an underwater current, after runoff if enabled. A finite surface mixture lets fines leave while gravel remains as armor. An assumed terrain-sheltering rule speeds flow on upstream faces and slows it behind rises, allowing fines to collect there. Grain size, mud cohesion, the Water Current speed and direction, direction variation and exposure time determine movement. Deposited sand stays above deposited mud; erosion can expose the mud beneath. Rock stays fixed. The flow approximation does not solve waves, tides or a full water-flow field.">
+                        <ui:Slider label="Current Variation (deg)" name="ProceduralMarineCurrentVariation" low-value="0" high-value="90" value="5" show-input-field="true" tooltip="Maximum angle either side of the main direction. At 5, the current wanders smoothly between main direction minus 5 and plus 5 degrees as simulated time passes. Zero keeps a fixed direction. Speed stays unchanged; identical settings repeat the same variation." />
+                        <ui:Slider label="Exposure Time (s)" name="ProceduralMarineDuration" low-value="0" high-value="600" value="10" show-input-field="true" tooltip="Physical duration of sediment processing, not a time limit for generation. Longer exposure and higher quality take more processing time." />
+                    </ui:Foldout>
+                    <ui:Toggle name="ProceduralMarineEnabled" value="true" class="procedural-layer-toggle" />
+                </ui:VisualElement>
+                <ui:Foldout text="Rocks &amp; Quality" value="true" class="procedural-section" tooltip="Add decorative boulders after terrain processing and choose the processing-grid detail for runoff and marine sediment. Boulders are separate objects, not sediment transported by those layers. Higher quality takes more work but does not add measured detail to imported data.">
+                    <ui:Slider label="Loose Rock Density" name="ProceduralLooseRockDensity" low-value="0" high-value="1" value="0.25" show-input-field="true" tooltip="Amount of decorative boulders placed after erosion on the playable tile and first ring of surrounding tiles. Zero adds none." />
+                    <ui:DropdownField label="Generation Quality" name="ProceduralHydraulicErosionQuality" tooltip="Fast, Balanced and High set the processing resolution for runoff and marine sediment. Higher quality is slower; it adds no new measured detail to imported data." />
+                </ui:Foldout>
+                <ui:Foldout text="Water Appearance" value="false" class="procedural-section" tooltip="Choose the water colour palette and starting turbidity for the generated location. These affect the underwater view, not terrain height or sediment movement. Apply with Generate, then close Terrain Preview to see the water.">
+                    <ui:DropdownField label="Turbidity Palette" name="ProceduralTurbidityPalette" tooltip="Water colour palette for the generated location. Water and turbidity are hidden in Terrain Preview; close the preview to see them after generation." />
+                    <ui:Slider label="Base Strength" name="ProceduralTurbidityStrength" low-value="-1" high-value="1" value="0.25" show-input-field="true" tooltip="Starting turbidity value for the generated location, from -1 to 1. Applied by Generate; close Terrain Preview to see the water." />
+                </ui:Foldout>
+            </ui:ScrollView>
+            <ui:Label name="ProceduralLocationError" style="display: none; color: rgb(255, 128, 128); white-space: normal; margin-top: 8px;" />
+            <ui:Button text="Reset to Defaults" name="ResetProceduralSettingsButton" style="height: 24px; margin-top: 8px;" tooltip="Set every generation setting back to its default value. The current terrain is kept until you press Generate." />
+            <ui:Button text="Generate" name="GenerateProceduralLocationButton" style="height: 32px; margin-top: 5px;" tooltip="Download missing public seabed data, then build or replace the temporary location using these settings. Saved areas work offline. The current terrain stays available if downloading or generation fails." />
+            <ui:Button text="Save Heightmap and Material Maps" name="SaveProceduralHeightmapButton" style="height: 30px; margin-top: 5px;" tooltip="Export the last generated terrain as elevation and material EXR maps with metadata to the application's Heightmaps folder. Generate successfully first; pending settings are not exported." />
+            <ui:Label name="ProceduralHeightmapStatus" style="display: none; color: rgb(150, 220, 180); white-space: normal; margin-top: 5px;" />
+        </ui:VisualElement>
         <ui:VisualElement name="DataFeeder" style="flex-grow: 1; background-color: rgb(48, 48, 48); max-width: 252px;">
             <ui:VisualElement name="SplitViewRow" style="flex-grow: 1; height: auto; flex-direction: row; max-height: 21px; align-items: stretch; justify-content: center; align-self: auto;">
                 <ui:Label tabindex="-1" text="Split View:" parse-escape-sequences="true" display-tooltip-when-elided="true" style="height: auto; justify-content: flex-start; align-items: auto; -unity-text-align: middle-left;" />
@@ -24,6 +108,7 @@
             <ui:Label tabindex="-1" text="Environment" parse-escape-sequences="true" display-tooltip-when-elided="true" name="EnvironmentLabel" style="align-items: auto; align-self: auto; -unity-text-align: upper-center; -unity-font-style: bold; background-color: rgba(0, 0, 0, 0.29);" />
             <ui:DropdownField label="Location" index="-1" name="LocationsDropdownField" style="justify-content: flex-start;" />
             <ui:Instance template="TurbidityRow" name="TurbidityRow" />
+            <ui:Slider label="Water Current" name="WaterCurrentStrengthSlider" low-value="0" high-value="2" value="0.6" show-input-field="true" focusable="false" tooltip="Strength of the water current in this location, moving small fish and swaying plants. 1 is full strength, 0 turns the current off. Each location starts with its own value, and Save Scene stores it." />
             <ui:Slider label="Turbidity Color" high-value="1" low-value="-1" name="TurbidityColor" style="display: none;" />
             <ui:VisualElement style="flex-grow: 1; justify-content: flex-end; flex-direction: column; align-items: stretch; align-self: stretch;">
                 <ui:VisualElement style="flex-grow: 1; justify-content: space-around; align-items: flex-end; flex-direction: row; align-self: stretch;">
@@ -33,17 +118,46 @@
             </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement style="flex-grow: 1; flex-direction: column; opacity: 1; align-items: auto; justify-content: space-between; align-self: stretch;">
-            <ui:VisualElement style="flex-grow: 1; flex-direction: row; align-items: flex-start; justify-content: space-between; align-self: stretch;">
+            <ui:VisualElement name="TopControls" style="flex-grow: 1; flex-direction: row; align-items: flex-start; justify-content: space-between; align-self: stretch;">
                 <ui:Button text="Menu" parse-escape-sequences="true" display-tooltip-when-elided="true" name="MainMenuButton" style="align-self: auto; justify-content: flex-start; -unity-text-align: upper-center; align-items: auto;" />
                 <ui:VisualElement name="SimulationPlaybackControls" style="flex-direction: row; align-items: flex-start; justify-content: center;">
                     <ui:Button tooltip="Play simulation" focusable="false" name="PlaySimulationButton" style="width: 30px; height: 22px; margin-right: 1px; padding-left: 0; padding-right: 0;" />
                     <ui:Button tooltip="Pause simulation" focusable="false" name="PauseSimulationButton" style="width: 30px; height: 22px; margin-left: 1px; padding-left: 0; padding-right: 0;" />
                 </ui:VisualElement>
-                <ui:VisualElement picking-mode="Ignore" style="width: 49px;" />
             </ui:VisualElement>
-            <ui:VisualElement style="flex-grow: 1; justify-content: flex-end; flex-direction: row; align-items: stretch; align-self: stretch;">
+            <ui:VisualElement name="CameraModeControls" style="flex-grow: 1; justify-content: flex-end; flex-direction: row; align-items: stretch; align-self: stretch;">
                 <ui:Button text="Activate Automatic Camera" parse-escape-sequences="true" display-tooltip-when-elided="true" name="ActivateAutomaticCameraModeButton" style="align-self: flex-end; justify-content: flex-start; -unity-text-align: middle-center;" />
                 <ui:Button text="Activate Swim Mode" parse-escape-sequences="true" display-tooltip-when-elided="true" name="ActivateSwimModeButton" style="align-self: flex-end; justify-content: flex-start; -unity-text-align: middle-center;" />
+            </ui:VisualElement>
+            <ui:VisualElement name="TerrainInspectionCloseControls" style="position: absolute; left: 0; right: 0; bottom: 18px; display: flex; flex-direction: row; justify-content: center; align-items: center;">
+                <ui:Button text="Close" focusable="false" name="TerrainInspectionCloseButton" style="display: none; min-width: 100px; height: 30px; -unity-text-align: middle-center;" tooltip="Close Terrain Preview and return to the underwater simulation. Settings remain available for the next generation." />
+            </ui:VisualElement>
+            <ui:VisualElement name="TerrainInspectionOpenControls" style="position: absolute; left: 0; right: 0; bottom: 18px; flex-direction: row; justify-content: center; align-items: center;">
+                <ui:Button text="Procedural Generation" focusable="false" name="TerrainInspectionButton" style="display: none; height: 30px; -unity-text-align: middle-center;" tooltip="Open Terrain Preview to inspect the seabed and change procedural generation settings." />
+            </ui:VisualElement>
+            <ui:VisualElement name="ProceduralGenerationProgress" picking-mode="Ignore" style="display: none; position: absolute; left: 0; right: 0; top: 16px; flex-direction: column; align-items: center;">
+                <ui:Label name="ProceduralLoadingText" text="Preparing" picking-mode="Ignore" style="color: white; -unity-text-align: middle-center; margin-bottom: 6px;" />
+                <ui:ProgressBar name="ProceduralLoadingProgress" picking-mode="Ignore" low-value="0" high-value="1" value="0" style="width: 240px; height: 18px;" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="CoordinatePickerOverlay" class="coordinate-picker-overlay" focusable="true" style="display: none;">
+        <ui:VisualElement class="coordinate-picker-dialog">
+            <ui:Label text="Choose a location" class="coordinate-picker-title" />
+            <ui:Label text="Wheel to zoom, drag to pan, click to select. Green shows mapped materials; the full patch is checked before Confirm." class="coordinate-picker-help" />
+            <ui:VisualElement style="flex-direction: row; flex-shrink: 0; margin-top: 6px; margin-bottom: 6px;">
+                <ui:Button name="CoordinatePickerZoomIn" text="+" tooltip="Zoom in. The mouse wheel zooms around the pointer." />
+                <ui:Button name="CoordinatePickerZoomOut" text="−" tooltip="Zoom out." />
+                <ui:Button name="CoordinatePickerWorld" text="World" tooltip="Show the entire world without changing the selection." />
+                <ui:Button name="CoordinatePickerSelected" text="Selected location" tooltip="Centre and zoom in on the selected coordinates without changing them." />
+            </ui:VisualElement>
+            <ui:VisualElement name="CoordinatePickerMapHost" />
+            <ui:Label name="CoordinatePickerCoordinates" class="coordinate-picker-coordinates" />
+            <ui:Label name="CoordinatePickerCoverage" class="coordinate-picker-help" />
+            <ui:VisualElement class="coordinate-picker-footer">
+                <ui:Button text="Confirm location" name="CoordinatePickerConfirm" class="coordinate-picker-confirm" tooltip="Available after the complete patch passes its depth and material check. Fill both coordinate fields; Generate builds the terrain afterward." />
+                <ui:Button text="Cancel" name="CoordinatePickerCancel" tooltip="Close the map and keep the original coordinate fields. Escape also cancels." />
+                <ui:Label text="Natural Earth coastlines · GTK / EMODnet material coverage (2015 archive)" class="coordinate-picker-attribution" />
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

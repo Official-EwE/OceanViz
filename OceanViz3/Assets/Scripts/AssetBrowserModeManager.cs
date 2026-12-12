@@ -26,6 +26,15 @@ namespace OceanViz3
 
         private DynamicEntitiesGroup currentDynamicGroup;
         private StaticEntitiesGroup currentStaticGroup;
+
+        // Asset switches run one at a time: removing the shown group and loading the next one both take
+        // several frames, and every Asset Browser group uses the same fixed group ID. Requests made while a
+        // switch runs only update the requested asset; the running switch then shows the latest request.
+        // A null requested asset means nothing should be shown.
+        private string requestedAssetName;
+        private int requestedAssetVersion;
+        private int shownAssetVersion;
+        private bool assetSwitchInProgress;
         private EventCallback<ChangeEvent<string>> assetPickerCallback;
         private DropdownField locationsDropdownField;
         private EventCallback<ChangeEvent<string>> locationChangeCallback;
@@ -196,6 +205,9 @@ namespace OceanViz3
 
         private async Task SpawnEntityGroup(string presetName)
         {
+            Debug.Assert(currentDynamicGroup == null && currentStaticGroup == null,
+                "[AssetBrowserModeManager] The shown group must be removed before another one spawns, because all Asset Browser groups share one group ID.");
+
             // First, try to get it as a dynamic preset
             var dynamicPreset = GroupPresetsManager.Instance.GetDynamicPresetByName(presetName);
             if (dynamicPreset != null)
@@ -242,7 +254,7 @@ namespace OceanViz3
             // Assuming the group handles a null dataRow gracefully.
             dynamicEntitiesGroup.Setup(
                 name: selectedPreset.name,
-                dynamicEntityId: ASSET_BROWSER_DYNAMIC_ENTITY_ID, // ID is not critical here as we only have one group
+                dynamicEntityId: ASSET_BROWSER_DYNAMIC_ENTITY_ID, // Fixed ID; asset switches keep only one group alive at a time
                 dynamicEntityPreset: selectedPreset,
                 dataRow: null, 
                 viewsCount: 1,
@@ -274,6 +286,7 @@ namespace OceanViz3
                 staticEntitiesGroupId: ASSET_BROWSER_STATIC_ENTITIES_GROUP_ID,
                 staticEntityPreset: selectedPreset
             );
+            staticEntitiesGroup.UsesAnySubmergedSeabed = true;
 
             await staticEntitiesGroup.LoadAndSpawnGroup();
             // For static entities, "population 1" is best represented by a low count.
@@ -284,10 +297,6 @@ namespace OceanViz3
 
             // We need to add this group to the main list in SimulationModeManager so it gets updated
             mainScene.simulationModeManager.staticEntitiesGroups.Add(currentStaticGroup);
-            if (mainScene.currentLocationScript != null)
-            {
-                mainScene.currentLocationScript.ApplyWaterCurrentSettingsToStaticEntityGroup(currentStaticGroup);
-            }
             currentStaticGroup.OnDeleteRequest += (group) => mainScene.simulationModeManager.staticEntitiesGroups.Remove(group);
         }
 
@@ -333,20 +342,15 @@ namespace OceanViz3
 
         private void ReloadCurrentEntityGroup(ClickEvent evt)
         {
-            if (currentDynamicGroup != null)
+            if (requestedAssetName == null)
             {
-                Debug.Log("[AssetBrowserModeManager] Reloading dynamic entity group.");
-                _ = currentDynamicGroup.ReloadGroup(evt);
+                Debug.LogWarning("[AssetBrowserModeManager] Reload button clicked, but no asset is selected.");
+                return;
             }
-            else if (currentStaticGroup != null)
-            {
-                Debug.Log("[AssetBrowserModeManager] Reloading static entity group.");
-                _ = currentStaticGroup.ReloadGroup(evt);
-            }
-            else
-            {
-                Debug.LogWarning("[AssetBrowserModeManager] Reload button clicked, but no entity group is currently loaded.");
-            }
+
+            Debug.Log("[AssetBrowserModeManager] Reloading " + requestedAssetName + ".");
+            GroupPresetsManager.Instance.UpdatePresets();
+            RequestAsset(requestedAssetName);
         }
 
         private void GoToNextAsset(ClickEvent evt)
@@ -375,13 +379,52 @@ namespace OceanViz3
             assetPickerDropdown.value = assetPickerDropdown.choices[previousIndex];
         }
 
-        private async void OnAssetSelected(string newAssetName)
+        /// <summary>
+        /// Asks the Asset Browser to show an asset, or nothing when assetName is null.
+        /// Requesting the shown asset again respawns it (used for reloads and location changes).
+        /// </summary>
+        private void RequestAsset(string assetName)
         {
-            await RemoveCurrentEntityGroup();
-            await SpawnEntityGroup(newAssetName);
-            
+            requestedAssetName = assetName;
+            requestedAssetVersion++;
+            if (assetSwitchInProgress)
+            {
+                // The running switch shows this request once its current step finishes.
+                return;
+            }
+
+            ApplyRequestedAsset();
+        }
+
+        private async void ApplyRequestedAsset()
+        {
+            Debug.Assert(!assetSwitchInProgress, "[AssetBrowserModeManager] Only one asset switch may run at a time.");
+            assetSwitchInProgress = true;
+            try
+            {
+                while (shownAssetVersion != requestedAssetVersion)
+                {
+                    int version = requestedAssetVersion;
+                    string assetName = requestedAssetName;
+                    await RemoveCurrentEntityGroup();
+                    if (assetName != null)
+                    {
+                        await SpawnEntityGroup(assetName);
+                    }
+                    shownAssetVersion = version;
+                }
+            }
+            finally
+            {
+                // A failed load is logged by the loader; clearing the flag lets the next request run.
+                assetSwitchInProgress = false;
+            }
+
             StopAllCoroutines(); // Stop any previous search
-            StartCoroutine(FindTrackedEntityAfterSpawn());
+            if (requestedAssetName != null)
+            {
+                StartCoroutine(FindTrackedEntityAfterSpawn());
+            }
         }
 
         private IEnumerator FindTrackedEntityAfterSpawn()
@@ -447,10 +490,10 @@ namespace OceanViz3
             if (assetPickerDropdown.choices.Count > 0)
             {
                 assetPickerDropdown.value = assetPickerDropdown.choices[0];
-                OnAssetSelected(assetPickerDropdown.value);
+                RequestAsset(assetPickerDropdown.value);
             }
 
-            assetPickerCallback = (evt) => OnAssetSelected(evt.newValue);
+            assetPickerCallback = (evt) => RequestAsset(evt.newValue);
             assetPickerDropdown.RegisterCallback(assetPickerCallback);
         }
 
@@ -459,17 +502,8 @@ namespace OceanViz3
             // Set view count to 1
             mainScene.simulationModeManager.SetViewCountAndUpdateGUIState(1);
 
-            // Delete all dynamic entity groups from simulation mode
-            foreach (var group in mainScene.simulationModeManager.dynamicEntitiesGroups.ToList())
-            {
-                group.DeleteGroup();
-            }
-
-            // Delete all static entity groups from simulation mode
-            foreach (var group in mainScene.simulationModeManager.staticEntitiesGroups.ToList())
-            {
-                group.DeleteGroup();
-            }
+            // Simulation groups are removed; the main menu asks for confirmation before entering this mode.
+            mainScene.simulationModeManager.ClearAllEntityGroups();
 
             // Disable Simulation camera to avoid duplicate AudioListener
             if (mainScene.mainCamera != null)
@@ -562,7 +596,7 @@ namespace OceanViz3
 
         public override void ExitMode()
         {
-            _ = RemoveCurrentEntityGroup();
+            RequestAsset(null);
             mainGUIUIDocument.SetActive(false);
             if (cameraRig != null)
             {
@@ -615,8 +649,7 @@ namespace OceanViz3
             var assetPickerDropdown = uiRoot.Q<DropdownField>("AssetPickerDropdownField");
             if (assetPickerDropdown != null && !string.IsNullOrEmpty(assetPickerDropdown.value))
             {
-                // OnAssetSelected will handle removing the old and spawning the new.
-                OnAssetSelected(assetPickerDropdown.value);
+                RequestAsset(assetPickerDropdown.value);
             }
         }
 

@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "identifier": "capbreton-emodnet-2024",
+  "displayName": "Capbreton Canyon, Bay of Biscay",
+  "rows": 174,
+  "columns": 240,
+  "minimumEastMetres": -10025.696256662879,
+  "minimumNorthMetres": -10011.060421448754,
+  "eastSpacingMetres": 84.03768864777703,
+  "northSpacingMetres": 115.73480252882473,
+  "centerLongitude": -1.62,
+  "centerLatitude": 43.65,
+  "verticalDatum": "Lowest Astronomical Tide (LAT)",
+  "attribution": "EMODnet DTM 2024; EMODnet Geology; SHOM (2010) G maps numerical product",
+  "substrateReferences": [
+    "SHOM (2010) -  G maps numerical product. Surficial sediment map of french coast at 1/50000. data portal : http://data.shom.fr/ or http://diffusion.shom.fr"
+  ],
+  "substrateAccessComments": [
+    "Restricted data - Obligation of citation"
+  ],
+  "sourceUrls": [
+    "https://erddap.emodnet.eu/erddap/info/bathymetry_dtm_2024/index.csv",
+    "https://erddap.emodnet.eu/erddap/griddap/bathymetry_dtm_2024.csv?elevation%5B(43.560071942446044):1:(43.73992805755395)%5D%5B(-1.7442838771608449):1:(-1.4957161228391553)%5D,value_count%5B(43.560071942446044):1:(43.73992805755395)%5D%5B(-1.7442838771608449):1:(-1.4957161228391553)%5D,interpolation_flag%5B(43.560071942446044):1:(43.73992805755395)%5D%5B(-1.7442838771608449):1:(-1.4957161228391553)%5D,stdev%5B(43.560071942446044):1:(43.73992805755395)%5D%5B(-1.7442838771608449):1:(-1.4957161228391553)%5D,cdi_index%5B(43.560071942446044):1:(43.73992805755395)%5D%5B(-1.7442838771608449):1:(-1.4957161228391553)%5D,elevation_min%5B(43.560071942446044):1:(43.73992805755395)%5D%5B(-1.7442838771608449):1:(-1.4957161228391553)%5D,elevation_max%5B(43.560071942446044):1:(43.73992805755395)%5D%5B(-1.7442838771608449):1:(-1.4957161228391553)%5D",
+    "https://drive.emodnet-geology.eu/geoserver/gtk/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=gtk%3Aseabed_substrate_250k&bbox=-1.7442838771608449%2C43.560071942446044%2C-1.4957161228391553%2C43.73992805755395%2CEPSG%3A4326&srsName=EPSG%3A4326&outputFormat=application%2Fjson&maxFeatures=5000",
+    "https://ows.emodnet-seabedhabitats.eu/geoserver/emodnet_open/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=emodnet_open%3Aeusm2025_eunis2019_full&bbox=-1.7442838771608449%2C43.560071942446044%2C-1.4957161228391553%2C43.73992805755395%2CEPSG%3A4326&srsName=EPSG%3A4326&outputFormat=application%2Fjson&maxFeatures=5000"
+  ],
+  "sourceResponseSha256": [
+    "c2cd2db97ffbf602ef4ca03e80df5a9448d6f0c9d8ec49f826fde6bb314ddc83",
+    "3887ee91ef16b315388272a6e24e04a7c135da83a91c6519a4500d0f5c70c583",
+    "965f848bd41b2f93d726de5480e1eb988a6fb131c6bd25a75c4432df8a7bacb6",
+    "fd083b501a5333e30b65b66c13b7a80a7749ea15816988223fbd1b1d1843a737"
+  ],
+  "retrievedUtc": "2026-10-05T13:10:44.235582+00:00",
+  "layout": "little-endian float32 elevation; uint8 substrate/interpolation; row-major south to north, west to east"
+}

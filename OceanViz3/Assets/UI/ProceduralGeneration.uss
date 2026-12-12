@@ -1,0 +1,242 @@
+#TerrainPreviewSidebar {
+    font-size: 12px;
+}
+
+#TerrainPreviewSettingsScroll {
+    min-height: 0;
+}
+
+.procedural-title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgb(238, 241, 245);
+    margin-bottom: 6px;
+}
+
+.procedural-section {
+    flex-shrink: 0;
+    margin-top: 4px;
+    margin-bottom: 5px;
+    padding: 6px;
+    background-color: rgb(39, 41, 44);
+    border-radius: 4px;
+}
+
+.procedural-section > .unity-foldout__toggle,
+.procedural-layer-foldout > .unity-foldout__toggle {
+    margin-bottom: 4px;
+    -unity-font-style: bold;
+    color: rgb(225, 231, 239);
+}
+
+.procedural-layer-foldout > .unity-foldout__toggle {
+    padding-right: 28px;
+}
+
+.procedural-section > .procedural-layer-toggle {
+    position: absolute;
+    top: 5px;
+    right: 8px;
+    margin: 0;
+    min-height: 18px;
+}
+
+.procedural-layer-toggle > .unity-toggle__input {
+    flex-grow: 0;
+    margin: 0;
+}
+
+.procedural-layer-toggle .unity-toggle__checkmark {
+    width: 18px;
+    height: 18px;
+    background-color: rgb(70, 79, 91);
+    border-width: 1px;
+    border-color: rgb(153, 172, 193);
+    border-radius: 3px;
+    -unity-background-image-tint-color: rgb(255, 255, 255);
+}
+
+.procedural-layer-toggle:checked .unity-toggle__checkmark {
+    background-color: rgb(33, 111, 151);
+    border-color: rgb(126, 207, 245);
+}
+
+.procedural-layer-toggle:hover .unity-toggle__checkmark {
+    border-color: rgb(235, 243, 252);
+}
+
+.procedural-layer-toggle:focus .unity-toggle__checkmark {
+    border-color: rgb(255, 221, 139);
+}
+
+.procedural-section .unity-base-field {
+    min-height: 24px;
+    margin-top: 2px;
+    margin-bottom: 2px;
+}
+
+.procedural-section .unity-base-field__label {
+    min-width: 164px;
+    width: 164px;
+    flex-shrink: 0;
+}
+
+.procedural-section .unity-base-slider__text-field {
+    min-width: 52px;
+    width: 52px;
+}
+
+#ProceduralTerrainSource,
+#ProceduralSourcePlace {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+#ProceduralTerrainSource > .unity-base-field__label,
+#ProceduralSourcePlace > .unity-base-field__label {
+    width: auto;
+    min-width: 0;
+    margin-bottom: 4px;
+}
+
+#ProceduralTerrainSource > .unity-base-field__input,
+#ProceduralSourcePlace > .unity-base-field__input {
+    min-height: 24px;
+}
+
+.procedural-note {
+    white-space: normal;
+    color: rgb(174, 184, 196);
+    font-size: 11px;
+    margin-top: 4px;
+    margin-bottom: 5px;
+}
+
+.procedural-note--warning {
+    color: rgb(255, 196, 87);
+    font-size: 12px;
+}
+
+.runtime-tooltip {
+    position: absolute;
+    width: 300px;
+    padding: 10px;
+    white-space: normal;
+    font-size: 12px;
+    color: rgb(242, 245, 249);
+    background-color: rgb(24, 29, 36);
+    border-width: 1px;
+    border-color: rgb(111, 131, 153);
+    border-radius: 4px;
+}
+
+.coordinate-fields-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.coordinate-fields {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.coordinate-fields .unity-base-field__label {
+    min-width: 148px;
+    width: 148px;
+}
+
+#ProceduralPickCoordinates {
+    width: 42px;
+    height: 48px;
+    margin-left: 5px;
+    flex-shrink: 0;
+}
+
+.coordinate-picker-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.72);
+    padding: 24px;
+}
+
+.coordinate-picker-dialog {
+    width: 94%;
+    height: 94%;
+    max-width: 1160px;
+    max-height: 820px;
+    padding: 18px;
+    background-color: rgb(35, 40, 47);
+    border-width: 1px;
+    border-color: rgb(95, 112, 130);
+    border-radius: 7px;
+    color: rgb(232, 237, 243);
+}
+
+.coordinate-picker-title {
+    font-size: 22px;
+    -unity-font-style: bold;
+    margin-bottom: 6px;
+}
+
+.coordinate-picker-help {
+    font-size: 12px;
+    color: rgb(180, 193, 206);
+    white-space: normal;
+    flex-shrink: 0;
+}
+
+#CoordinatePickerMapHost {
+    flex-grow: 1;
+    min-height: 100px;
+    overflow: hidden;
+    background-color: rgb(14, 36, 56);
+    border-width: 1px;
+    border-color: rgb(76, 100, 124);
+}
+
+.coordinate-picker-coordinates {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: rgb(255, 213, 126);
+    margin-top: 12px;
+    margin-bottom: 4px;
+    white-space: normal;
+    flex-shrink: 0;
+}
+
+.coordinate-picker-footer {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-top: 14px;
+}
+
+.coordinate-picker-footer > Button {
+    min-width: 100px;
+    height: 34px;
+    margin-left: 0;
+    margin-right: 8px;
+}
+
+.coordinate-picker-confirm {
+    background-color: rgb(37, 100, 123);
+    color: white;
+}
+
+.coordinate-picker-confirm:hover {
+    background-color: rgb(48, 124, 147);
+}
+
+.coordinate-picker-attribution {
+    flex-grow: 1;
+    flex-shrink: 1;
+    -unity-text-align: middle-right;
+    font-size: 10px;
+    color: rgb(155, 171, 187);
+    white-space: normal;
+}

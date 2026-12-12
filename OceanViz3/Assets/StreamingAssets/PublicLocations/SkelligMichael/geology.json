@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 2,
+    "status": 1,
+    "rockType": 4,
+    "rockLithology": "sandstone",
+    "atPoint": {
+        "found": true,
+        "lithology1": "sandstone",
+        "lithology2": "sandstone",
+        "nation": "Ireland",
+        "copyright": "GSI",
+        "reference": "pre-Quaternary offshore bedrock geology, 1:500.000, GSI, Ireland",
+        "mapScale": 500000.0
+    },
+    "nearby": {
+        "found": false,
+        "lithology1": "",
+        "lithology2": "",
+        "nation": "",
+        "copyright": "",
+        "reference": "",
+        "mapScale": 0.0
+    },
+    "nearbyWithinKm": 0.0,
+    "queryLatitude": 51.78,
+    "queryLongitude": -10.55,
+    "sourceUrl": "https://drive.emodnet-geology.eu/geoserver/bgr/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=bgr:pre_quaternary_lithology&outputFormat=application/json&propertyName=lithology1,lithology2,nation,scale,copyright,reference&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-10.55%2051.78%29%29",
+    "nearbySourceUrl": "",
+    "sourceResponseSha256": "992bf1750726b0a303f8329fe72e83f653bb15c334f51667d2445bb548fe88c5",
+    "retrievedUtc": "2026-12-01T20:08:08.3398626Z",
+    "failure": "",
+    "attribution": "EMODnet Geology seabed geology, pre-Quaternary lithology (compiled by BGR from national geological surveys)."
+}

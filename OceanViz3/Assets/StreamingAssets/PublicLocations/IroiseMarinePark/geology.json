@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 2,
+    "status": 1,
+    "rockType": 4,
+    "rockLithology": "wacke",
+    "atPoint": {
+        "found": true,
+        "lithology1": "wacke",
+        "lithology2": "sandstone",
+        "nation": "France",
+        "copyright": "BRGM",
+        "reference": "Chantraine J., Autran A., Cavelier C.,  et al. 1993. Carte géologique de la France à l'échelle du millionième (6th edition, revised 2003). Editions du BRGM, Orléans.",
+        "mapScale": 1000000.0
+    },
+    "nearby": {
+        "found": false,
+        "lithology1": "",
+        "lithology2": "",
+        "nation": "",
+        "copyright": "",
+        "reference": "",
+        "mapScale": 0.0
+    },
+    "nearbyWithinKm": 0.0,
+    "queryLatitude": 48.08,
+    "queryLongitude": -4.71,
+    "sourceUrl": "https://drive.emodnet-geology.eu/geoserver/bgr/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=bgr:pre_quaternary_lithology&outputFormat=application/json&propertyName=lithology1,lithology2,nation,scale,copyright,reference&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-4.71%2048.08%29%29",
+    "nearbySourceUrl": "",
+    "sourceResponseSha256": "ec86fecd54dde3710f013523f73e0ce508b63fd81a3df6d4eeccfb7073b542f2",
+    "retrievedUtc": "2026-12-01T20:05:48.6170479Z",
+    "failure": "",
+    "attribution": "EMODnet Geology seabed geology, pre-Quaternary lithology (compiled by BGR from national geological surveys)."
+}

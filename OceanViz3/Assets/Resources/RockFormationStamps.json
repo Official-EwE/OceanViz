@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "stampCount": 16,
+  "stampResolution": 128,
+  "format": "magic 'OVRS', uint32 version/count/size, then count * size * size little-endian uint16 heights in [0, 1]",
+  "sourceTitle": "USGS California Seafloor Mapping Program - Bathymetry [2m], Offshore of Monterey, California",
+  "sourcePublication": "USGS Data Series 781 / Open-File Report 2016-1110",
+  "sourceDoi": "https://doi.org/10.5066/F70Z71C8",
+  "sourceUrl": "https://cmgds.marine.usgs.gov/data/csmp/OffshoreMonterey/data/Bathymetry_2m_OffshoreMonterey.zip",
+  "sourceLicense": "Public Domain (U.S. Geological Survey)",
+  "sourceArchiveSha256": "2a769bc2bb343f6df5041ad7cab7bfcfe3eb641e2ef0bba7f3709edcd07c17f1",
+  "generatedUtc": "2026-12-02T17:47:44.915346+00:00",
+  "stamps": [
+    {
+      "index": 0,
+      "name": "mesa_platform",
+      "group": "mesa",
+      "sourcePixelY": 4032,
+      "sourcePixelX": 3712,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1956,
+      "coverageAbove15Pct": 0.3839
+    },
+    {
+      "index": 1,
+      "name": "jointed_slabs",
+      "group": "mesa",
+      "sourcePixelY": 4416,
+      "sourcePixelX": 2752,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1332,
+      "coverageAbove15Pct": 0.3071
+    },
+    {
+      "index": 2,
+      "name": "layered_bench",
+      "group": "mesa",
+      "sourcePixelY": 4608,
+      "sourcePixelX": 2944,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1635,
+      "coverageAbove15Pct": 0.3546
+    },
+    {
+      "index": 3,
+      "name": "reef_terrace",
+      "group": "mesa",
+      "sourcePixelY": 4608,
+      "sourcePixelX": 3264,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1468,
+      "coverageAbove15Pct": 0.3447
+    },
+    {
+      "index": 4,
+      "name": "granite_massif",
+      "group": "dome",
+      "sourcePixelY": 4608,
+      "sourcePixelX": 2624,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1602,
+      "coverageAbove15Pct": 0.3294
+    },
+    {
+      "index": 5,
+      "name": "granite_blocks",
+      "group": "dome",
+      "sourcePixelY": 5120,
+      "sourcePixelX": 2752,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.094,
+      "coverageAbove15Pct": 0.225
+    },
+    {
+      "index": 6,
+      "name": "tor_cluster",
+      "group": "dome",
+      "sourcePixelY": 2240,
+      "sourcePixelX": 4544,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.113,
+      "coverageAbove15Pct": 0.246
+    },
+    {
+      "index": 7,
+      "name": "domed_knolls",
+      "group": "dome",
+      "sourcePixelY": 3584,
+      "sourcePixelX": 3264,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1083,
+      "coverageAbove15Pct": 0.2457
+    },
+    {
+      "index": 8,
+      "name": "craggy_reef",
+      "group": "crag",
+      "sourcePixelY": 4928,
+      "sourcePixelX": 2688,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1749,
+      "coverageAbove15Pct": 0.3882
+    },
+    {
+      "index": 9,
+      "name": "dense_crags",
+      "group": "crag",
+      "sourcePixelY": 4800,
+      "sourcePixelX": 3520,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1779,
+      "coverageAbove15Pct": 0.3822
+    },
+    {
+      "index": 10,
+      "name": "angular_spurs",
+      "group": "crag",
+      "sourcePixelY": 5696,
+      "sourcePixelX": 2944,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1671,
+      "coverageAbove15Pct": 0.3448
+    },
+    {
+      "index": 11,
+      "name": "jagged_outcrop",
+      "group": "crag",
+      "sourcePixelY": 5504,
+      "sourcePixelX": 3008,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1213,
+      "coverageAbove15Pct": 0.2662
+    },
+    {
+      "index": 12,
+      "name": "ribbed_ridges",
+      "group": "rib",
+      "sourcePixelY": 2944,
+      "sourcePixelX": 4224,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.153,
+      "coverageAbove15Pct": 0.3702
+    },
+    {
+      "index": 13,
+      "name": "broken_shoals",
+      "group": "rib",
+      "sourcePixelY": 5504,
+      "sourcePixelX": 3200,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.118,
+      "coverageAbove15Pct": 0.3081
+    },
+    {
+      "index": 14,
+      "name": "hummock_ribs",
+      "group": "rib",
+      "sourcePixelY": 4288,
+      "sourcePixelX": 2944,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1141,
+      "coverageAbove15Pct": 0.2999
+    },
+    {
+      "index": 15,
+      "name": "coastal_reef",
+      "group": "rib",
+      "sourcePixelY": 2496,
+      "sourcePixelX": 4160,
+      "sourceWindowMetres": 320,
+      "meanHeight": 0.1721,
+      "coverageAbove15Pct": 0.3815
+    }
+  ]
+}

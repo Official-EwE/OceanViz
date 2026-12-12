@@ -69,6 +69,9 @@ namespace OceanViz3
             }
             result.turbidities = turbidityEntries.ToArray();
 
+            Debug.Assert(mainScene.currentLocationScript != null, "[SceneSetupCapture] A loaded location is required to save its water current strength.");
+            result.waterCurrentStrength = mainScene.currentLocationScript.waterCurrentStrength;
+
             // Groups (dynamic + static)
             List<GroupEntry> groups = new List<GroupEntry>();
 

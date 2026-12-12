@@ -274,9 +274,18 @@ public class SimulationAPI : MonoBehaviour
             // Check if enough frames have passed since the last API call
             if (framesSinceLastApiCall >= apiCallIntervalFrames && apiCallQueue.Count > 0)
             {
+                // Dequeue before invoking so a call that throws is dropped instead of retried forever.
                 System.Action apiCall = apiCallQueue.Dequeue();
-                apiCall.Invoke();
                 framesSinceLastApiCall = 0; // Reset the frame counter
+                try
+                {
+                    apiCall.Invoke();
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogError("[SimulationAPI] API call failed and was skipped.");
+                    Debug.LogException(e);
+                }
             }
         }
     }
@@ -285,39 +294,92 @@ public class SimulationAPI : MonoBehaviour
     {
         apiCallQueue.Enqueue(apiCall);
     }
-    
+
+    // Input validation
+    //
+    // Script and scene-file input is recoverable: an invalid call is logged and skipped, and the
+    // rest of the queue keeps running. Argument shapes (ranges, empty names) are checked when the
+    // call is queued; names that depend on loaded content (locations, presets) are checked when
+    // the call runs.
+
+    private static void LogSkippedCall(string callName, string reason)
+    {
+        Debug.LogError("[SimulationAPI] " + callName + " skipped: " + reason);
+    }
+
+    /// <summary>
+    /// Per-view settings exist for all MainScene.MaxViews views, including hidden ones, so a value
+    /// set for a hidden view is kept and used when that view is shown.
+    /// </summary>
+    private static bool IsValidViewIndex(int viewIndex, string callName)
+    {
+        if (viewIndex >= 0 && viewIndex < MainScene.MaxViews)
+        {
+            return true;
+        }
+        LogSkippedCall(callName, "view index must be 0-" + (MainScene.MaxViews - 1) + ", got " + viewIndex + ".");
+        return false;
+    }
+
     // Scene Management API
 
     /// <summary>
-    /// Switches the current location to the specified location.
+    /// Switches the current location. Accepts an authored location name from
+    /// StreamingAssets/Locations, or MainScene.ProceduralDisplayName ("Procedural Location")
+    /// to enter the procedural starter location (a flat seabed, as when picked from the location list).
+    /// Unknown names are logged and skipped; the current location stays loaded.
     /// </summary>
     /// <param name="locationName">Name of the location to load</param>
     public void SetLocation(string locationName)
     {
+        if (string.IsNullOrEmpty(locationName))
+        {
+            LogSkippedCall("SetLocation", "location name is empty.");
+            return;
+        }
         Debug.Log($"[SimulationAPI] API call queued: Switch location to: {locationName}");
         EnqueueApiCall(() => {
-            mainScene.UnloadLocation();
+            if (locationName != MainScene.ProceduralDisplayName)
+            {
+                string error;
+                if (!mainScene.CanLoadAuthoredLocation(locationName, out error))
+                {
+                    LogSkippedCall("SetLocation", error);
+                    return;
+                }
+            }
             mainScene.LoadLocationAndUpdateGUIState(locationName);
         });
     }
 
     /// <summary>
     /// Sets the number of simultaneous views in the simulation.
+    /// Values outside 1-4 are logged and skipped.
     /// </summary>
-    /// <param name="viewsCount">Number of views to display. Max is 4</param>
+    /// <param name="viewsCount">Number of views to display, from MainScene.MinViews (1) to MainScene.MaxViews (4)</param>
     public void SetViewCount(int viewsCount)
     {
+        if (viewsCount < MainScene.MinViews || viewsCount > MainScene.MaxViews)
+        {
+            LogSkippedCall("SetViewCount", "view count must be " + MainScene.MinViews + "-" + MainScene.MaxViews + ", got " + viewsCount + ".");
+            return;
+        }
         Debug.Log($"[SimulationAPI] API call queued: Set view count to: {viewsCount}");
         EnqueueApiCall(() => mainScene.SetViewCountAndUpdateGUIState(viewsCount));
     }
 
     /// <summary>
     /// Sets the turbidity level for a specific view.
+    /// Values for hidden views are kept for when the view is shown; an index outside 0-3 is logged and skipped.
     /// </summary>
-    /// <param name="viewIndex">Index of the view to modify</param>
+    /// <param name="viewIndex">Index of the view to modify (0-3)</param>
     /// <param name="turbidity">Turbidity value between -1 and 1</param>
     public void SetTurbidityForView(int viewIndex, float turbidity)
     {
+        if (!IsValidViewIndex(viewIndex, "SetTurbidityForView"))
+        {
+            return;
+        }
         Debug.Log($"[SimulationAPI] API call queued: Set turbidity for view {viewIndex} to: {turbidity}");
         float clamped = Mathf.Clamp(turbidity, -1f, 1f);
         EnqueueApiCall(() => {
@@ -332,6 +394,27 @@ public class SimulationAPI : MonoBehaviour
         });
     }
     
+    /// <summary>
+    /// Sets the water current strength of the current location (small fish drift and plant sway).
+    /// Loading a location resets it to that location's own value.
+    /// </summary>
+    /// <param name="strength">Strength between 0 (off) and 2; 1 is the full calibrated strength</param>
+    public void SetWaterCurrentStrength(float strength)
+    {
+        Debug.Log($"[SimulationAPI] API call queued: Set water current strength to: {strength}");
+        float clamped = Mathf.Clamp(strength, LocationScript.MinWaterCurrentStrength, LocationScript.MaxWaterCurrentStrength);
+        EnqueueApiCall(() => {
+            if (mainScene.currentLocationScript != null)
+            {
+                mainScene.currentLocationScript.SetWaterCurrentStrength(clamped);
+            }
+            else
+            {
+                Debug.LogError("[SimulationAPI] Cannot set water current strength - no location is currently loaded");
+            }
+        });
+    }
+
     // Dynamic Entities API
 
     /// <summary>
@@ -342,6 +425,11 @@ public class SimulationAPI : MonoBehaviour
     {
         Debug.Log($"[SimulationAPI] API call queued: Spawn dynamic preset: {name}");
         EnqueueApiCall(() => {
+            if (GroupPresetsManager.Instance.GetDynamicPresetByName(name) == null)
+            {
+                LogSkippedCall("SpawnDynamicPreset", "dynamic preset '" + name + "' not found.");
+                return;
+            }
             mainScene.SpawnDynamicPreset(name);
         });
     }
@@ -425,6 +513,11 @@ public class SimulationAPI : MonoBehaviour
     {
         Debug.Log($"[SimulationAPI] API call queued: Spawn static preset '{presetName}' with group name: {groupName}");
         EnqueueApiCall(() => {
+            if (GroupPresetsManager.Instance.GetStaticPresetByName(presetName) == null)
+            {
+                LogSkippedCall("SpawnStaticPreset", "static preset '" + presetName + "' not found.");
+                return;
+            }
             _ = mainScene.SpawnStaticPreset(presetName, groupName);
         });
     }
@@ -471,7 +564,7 @@ public class SimulationAPI : MonoBehaviour
                 return;
             }
 
-            Debug.LogError($"[SimulationAPI] Preset '{presetName}' not found in dynamic or static presets.");
+            LogSkippedCall("SpawnEntityGroup", "preset '" + presetName + "' not found in dynamic or static presets.");
         });
     }
 
@@ -484,17 +577,14 @@ public class SimulationAPI : MonoBehaviour
     /// <param name="habitatNames">One or more habitat/biome names to constrain spawning</param>
     public void SpawnEntityGroupInHabitats(string presetName, string groupName, params string[] habitatNames)
     {
-        Debug.Log("[SimulationAPI] API call queued: Spawn entity group preset '" + presetName + "' in habitats: " + (habitatNames == null ? "<null>" : string.Join(", ", habitatNames)));
+        bool hasValidHabitats = habitatNames != null && habitatNames.Length > 0;
+        if (!hasValidHabitats)
+        {
+            LogSkippedCall("SpawnEntityGroupInHabitats", "at least one habitat name is required.");
+            return;
+        }
+        Debug.Log("[SimulationAPI] API call queued: Spawn entity group preset '" + presetName + "' in habitats: " + string.Join(", ", habitatNames));
         EnqueueApiCall(() => {
-            // Validate inputs
-            bool hasValidHabitats = habitatNames != null && habitatNames.Length > 0;
-            if (!hasValidHabitats)
-            {
-                Debug.LogError("[SimulationAPI] SpawnEntityGroupInHabitats requires at least one habitat name.");
-                Debug.Assert(false, "No habitat names provided for SpawnEntityGroupInHabitats.");
-                return;
-            }
-
             // Check preset type and dispatch
             var dynamicPreset = GroupPresetsManager.Instance.GetDynamicPresetByName(presetName);
             if (dynamicPreset != null)
@@ -518,8 +608,7 @@ public class SimulationAPI : MonoBehaviour
                 return;
             }
 
-            Debug.LogError("[SimulationAPI] Preset '" + presetName + "' not found in dynamic or static presets.");
-            Debug.Assert(false, "Preset not found for SpawnEntityGroupInHabitats.");
+            LogSkippedCall("SpawnEntityGroupInHabitats", "preset '" + presetName + "' not found in dynamic or static presets.");
         });
     }
 
@@ -618,6 +707,10 @@ public class SimulationAPI : MonoBehaviour
     /// </summary>
     public void SetEntityGroupViewVisibility(string groupName, int viewIndex, float percentage)
     {
+        if (!IsValidViewIndex(viewIndex, "SetEntityGroupViewVisibility"))
+        {
+            return;
+        }
         Debug.Log("[SimulationAPI] API call queued: Set group '" + groupName + "' view " + viewIndex + " visibility to: " + percentage);
         float clamped = Mathf.Clamp01(percentage);
         int percentInt = Mathf.RoundToInt(clamped * 100f);
@@ -643,6 +736,10 @@ public class SimulationAPI : MonoBehaviour
     /// </summary>
     public void SetEntityGroupViewSize(string groupName, int viewIndex, float sizeMultiplier)
     {
+        if (!IsValidViewIndex(viewIndex, "SetEntityGroupViewSize"))
+        {
+            return;
+        }
         Debug.Log("[SimulationAPI] API call queued: Set group '" + groupName + "' view " + viewIndex + " size to: " + sizeMultiplier);
         float clamped = Mathf.Clamp(sizeMultiplier, 0.5f, 2.0f);
         EnqueueApiCall(() => {

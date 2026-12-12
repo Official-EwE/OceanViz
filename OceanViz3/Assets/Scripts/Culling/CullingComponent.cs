@@ -11,5 +11,10 @@ namespace OceanViz3
         /// Per-entity maximum distance from the camera before the entity is disabled.
         /// </summary>
         public float MaxDistance;
+
+        /// <summary>
+        /// Largest dimension of the entity's mesh so live turbidity visibility caps keep large silhouettes visible.
+        /// </summary>
+        public float MeshLargestDimension;
     }
 } 

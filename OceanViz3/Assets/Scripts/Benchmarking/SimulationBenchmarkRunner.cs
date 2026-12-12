@@ -224,8 +224,7 @@ namespace OceanViz3.Benchmarking
             if (mainScene.currentLocationName != config.locationName)
             {
                 Debug.Log("[SimulationBenchmark] Switching location to " + config.locationName + ".");
-                mainScene.UnloadLocation();
-                mainScene.LoadLocation(config.locationName);
+                mainScene.SwitchLocation(config.locationName);
                 state = BenchmarkState.WaitingForLocation;
                 return;
             }

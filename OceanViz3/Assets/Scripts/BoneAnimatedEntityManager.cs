@@ -17,11 +17,15 @@ using static GLTFast.AnimationMethod;
 
 /// <summary>
 /// System responsible for managing bone animated entities in a hybrid ECS's entity to GameObject mapping.
+/// Each active (not culled) boid of a bone-animated school gets a GameObject that follows it; culled boids lose
+/// theirs. The per-frame work only touches bone-animated schools' active boids.
 /// </summary>
 public class BoneAnimatedEntityManager : MonoBehaviour
 {
     private EntityManager entityManager;
-    private EntityQuery entitiesWithBoneAnimationQuery;
+    private EntityQuery activeBoneAnimationQuery;
+    private readonly List<BoidShared> uniqueBoidShared = new List<BoidShared>();
+    private readonly List<Entity> entitiesToRemove = new List<Entity>();
     private Dictionary<Entity, GameObject> entityToGameObject = new Dictionary<Entity, GameObject>();
     private Dictionary<int, DynamicEntitiesGroup> dynamicEntityGroups = new Dictionary<int, DynamicEntitiesGroup>();
     private Dictionary<int, GameObject> templateModels = new Dictionary<int, GameObject>();
@@ -40,125 +44,100 @@ public class BoneAnimatedEntityManager : MonoBehaviour
     private void Update()
     {
         UpdateQueryFilter();
-        
-        var entities = entitiesWithBoneAnimationQuery.ToEntityArray(Allocator.Temp);
-        int enabledCount = 0;
-        int totalTrackedCount = entityToGameObject.Count;
-        
-        try
+
+        // Release the objects of boids that were destroyed or culled since the last frame.
+        entitiesToRemove.Clear();
+        foreach (var kvp in entityToGameObject)
         {
-            // First clean up any destroyed or invalid entities
-            var entitiesToRemove = new List<Entity>();
-            foreach (var kvp in entityToGameObject)
+            if (!entityManager.Exists(kvp.Key) || entityManager.HasComponent<Disabled>(kvp.Key))
             {
-                if (!entityManager.Exists(kvp.Key))
+                if (kvp.Value != null)
                 {
-                    if (kvp.Value != null)
-                    {
-                        Destroy(kvp.Value);
-                    }
-                    entitiesToRemove.Add(kvp.Key);
+                    Destroy(kvp.Value);
                 }
+                entitiesToRemove.Add(kvp.Key);
             }
-            foreach (var entity in entitiesToRemove)
+        }
+        foreach (var entity in entitiesToRemove)
+        {
+            entityToGameObject.Remove(entity);
+        }
+
+        // Only active boids of bone-animated schools need objects. Selecting them per school, and leaving culled
+        // boids out of the query, keeps this independent of how many shader-animated or culled boids exist.
+        uniqueBoidShared.Clear();
+        entityManager.GetAllUniqueSharedComponentsManaged(uniqueBoidShared);
+        foreach (BoidShared boidShared in uniqueBoidShared)
+        {
+            if (!boidShared.BoneAnimated)
             {
-                entityToGameObject.Remove(entity);
+                continue;
             }
 
-            // Now process current entities
+            activeBoneAnimationQuery.SetSharedComponentFilterManaged(boidShared);
+            using NativeArray<Entity> entities = activeBoneAnimationQuery.ToEntityArray(Allocator.Temp);
             foreach (var entity in entities)
             {
-                if (!entityManager.Exists(entity))
-                {
-                    continue;
-                }
-
-                var boidShared = entityManager.GetSharedComponentManaged<BoidShared>(entity);
-                
-                // Skip if not bone animated
-                if (!boidShared.BoneAnimated)
-                {
-                    continue;
-                }
-
-                bool isDisabled = entityManager.HasComponent<Disabled>(entity);
-
-                if (!isDisabled)
-                {
-                    enabledCount++;
-                }
-                
-                // Handle GameObject creation/destruction based on disabled state
-                if (isDisabled && entityToGameObject.ContainsKey(entity))
-                {
-                    var go = entityToGameObject[entity];
-                    if (go != null)
-                    {
-                        Destroy(go);
-                    }
-                    entityToGameObject.Remove(entity);
-                }
-                else if (!isDisabled && !entityToGameObject.ContainsKey(entity))
+                if (!entityToGameObject.TryGetValue(entity, out GameObject go))
                 {
                     CreateGameObjectPair(entity);
                 }
-                else if (!isDisabled && entityToGameObject.TryGetValue(entity, out GameObject go) && go != null)
+                else if (go != null)
                 {
-                    var localToWorld = entityManager.GetComponentData<LocalToWorld>(entity);
-                    go.transform.position = localToWorld.Position;
-                    go.transform.rotation = localToWorld.Rotation;
-                    go.transform.localScale = new Vector3(localToWorld.Value.Scale().x, 
-                                                        localToWorld.Value.Scale().y, 
-                                                        localToWorld.Value.Scale().z);
-
-                    // Update animation speed
-                    var legacyAnimation = go.GetComponentInChildren<Animation>();
-                    if (legacyAnimation != null)
-                    {
-                        var boidUnique = entityManager.GetComponentData<BoidUnique>(entity);
-                        foreach (AnimationState state in legacyAnimation)
-                        {
-                            state.speed = boidUnique.MoveSpeedModifier;
-                        }
-                    }
-
-                    var renderer = go.GetComponentInChildren<SkinnedMeshRenderer>();
-                    if (renderer != null)
-                    {
-                        var material = renderer.material;
-                        material.SetFloat("_AccumulatedTime", 
-                            entityManager.GetComponentData<AccumulatedTimeOverride>(entity).Value);
-                        material.SetVector("_ScreenDisplayStart", 
-                            entityManager.GetComponentData<ScreenDisplayStartOverride>(entity).Value);
-                        material.SetVector("_ScreenDisplayEnd", 
-                            entityManager.GetComponentData<ScreenDisplayEndOverride>(entity).Value);
-                    }
+                    UpdateGameObject(entity, go);
                 }
             }
         }
-        finally
+        activeBoneAnimationQuery.ResetFilter();
+    }
+
+    private void UpdateGameObject(Entity entity, GameObject go)
+    {
+        var localToWorld = entityManager.GetComponentData<LocalToWorld>(entity);
+        go.transform.position = localToWorld.Position;
+        go.transform.rotation = localToWorld.Rotation;
+        go.transform.localScale = new Vector3(localToWorld.Value.Scale().x,
+                                            localToWorld.Value.Scale().y,
+                                            localToWorld.Value.Scale().z);
+
+        // Update animation speed
+        var legacyAnimation = go.GetComponentInChildren<Animation>();
+        if (legacyAnimation != null)
         {
-            if (entities.IsCreated)
+            var boidUnique = entityManager.GetComponentData<BoidUnique>(entity);
+            foreach (AnimationState state in legacyAnimation)
             {
-                entities.Dispose();
+                state.speed = boidUnique.MoveSpeedModifier;
             }
+        }
+
+        var renderer = go.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (renderer != null)
+        {
+            var material = renderer.material;
+            material.SetFloat("_AccumulatedTime",
+                entityManager.GetComponentData<AccumulatedTimeOverride>(entity).Value);
+            material.SetVector("_ScreenDisplayStart",
+                entityManager.GetComponentData<ScreenDisplayStartOverride>(entity).Value);
+            material.SetVector("_ScreenDisplayEnd",
+                entityManager.GetComponentData<ScreenDisplayEndOverride>(entity).Value);
         }
     }
 
     private void UpdateQueryFilter()
     {
-        if (entitiesWithBoneAnimationQuery == default)
+        if (activeBoneAnimationQuery == default)
         {
-            entitiesWithBoneAnimationQuery = entityManager.CreateEntityQuery(
+            // Culled boids carry Disabled and spawn prototypes carry Prefab; the default options leave both out.
+            activeBoneAnimationQuery = entityManager.CreateEntityQuery(
                 new EntityQueryDesc
                 {
-                    All = new Unity.Entities.ComponentType[] 
-                    { 
+                    All = new Unity.Entities.ComponentType[]
+                    {
                         Unity.Entities.ComponentType.ReadOnly<BoidShared>(),
                         Unity.Entities.ComponentType.ReadOnly<LocalToWorld>(),
                         Unity.Entities.ComponentType.ReadOnly<BoidUnique>()
-                    },
-                    Options = EntityQueryOptions.IncludeDisabledEntities
+                    }
                 }
             );
         }

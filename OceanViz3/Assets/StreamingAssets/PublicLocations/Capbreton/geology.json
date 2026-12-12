@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 2,
+    "status": 1,
+    "rockType": 5,
+    "rockLithology": "mudstone",
+    "atPoint": {
+        "found": true,
+        "lithology1": "mudstone",
+        "lithology2": "carbonate rich mudstone",
+        "nation": "France",
+        "copyright": "BRGM",
+        "reference": "Chantraine J., Autran A., Cavelier C.,  et al. 1993. Carte géologique de la France à l'échelle du millionième (6th edition, revised 2003). Editions du BRGM, Orléans.",
+        "mapScale": 1000000.0
+    },
+    "nearby": {
+        "found": false,
+        "lithology1": "",
+        "lithology2": "",
+        "nation": "",
+        "copyright": "",
+        "reference": "",
+        "mapScale": 0.0
+    },
+    "nearbyWithinKm": 0.0,
+    "queryLatitude": 43.65,
+    "queryLongitude": -1.62,
+    "sourceUrl": "https://drive.emodnet-geology.eu/geoserver/bgr/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=bgr:pre_quaternary_lithology&outputFormat=application/json&propertyName=lithology1,lithology2,nation,scale,copyright,reference&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-1.62%2043.65%29%29",
+    "nearbySourceUrl": "",
+    "sourceResponseSha256": "6d65bd21c74cfe31fca094071b130ef7754ef5e9a436a83c01935e258a651ecd",
+    "retrievedUtc": "2026-12-01T17:44:27.9928224Z",
+    "failure": "",
+    "attribution": "EMODnet Geology seabed geology, pre-Quaternary lithology (compiled by BGR from national geological surveys)."
+}

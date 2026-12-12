@@ -8,6 +8,9 @@ using Unity.Mathematics;
 /// Supports configurable movement inertia to slow acceleration when starting to move and
 /// to keep a bit of momentum after releasing movement keys until the rig stops.
 /// Camera movement uses unscaled frame time so it remains controllable while simulation time is paused.
+/// Terrain Preview does not use this rig: it has its own camera (TerrainPreviewStage) and leaves this one in place.
+/// A spotlight on the camera fades in as the camera descends, up to a capped intensity, to light deep scenes
+/// where sunlight no longer reaches (see DepthAttenuatedLight).
 /// </summary>
 namespace OceanViz3
 {
@@ -22,6 +25,12 @@ public class SimulationModeCameraRig : MonoBehaviour
     public float verticalSpeed = 5f; // Speed for Q/E vertical movement
     /// <summary>Movement inertia in range [0, 1]. 0 = instant response, 1 = heavy inertia.</summary>
     public float inertia = 0.25f;
+    /// <summary>Camera height where the camera spotlight starts to switch on (it is off above).</summary>
+    public float spotLightStartY = -50.0f;
+    /// <summary>Camera height where the camera spotlight reaches its maximum intensity.</summary>
+    public float spotLightFullY = -200.0f;
+    /// <summary>Ceiling on the camera spotlight intensity, reached at <see cref="spotLightFullY"/> and below.</summary>
+    public float spotLightMaxIntensity = 75.0f;
 
     private CharacterController controller;
     private Camera playerCamera;
@@ -93,15 +102,24 @@ public class SimulationModeCameraRig : MonoBehaviour
         }
     }
 
+    void LateUpdate()
+    {
+        // After the camera has moved this frame, so lamp-lit debris particles use the lamp's current position.
+        if (spotLight != null)
+        {
+            UnderwaterShaderGlobals.PublishLamp(spotLight);
+        }
+    }
+
     void Update()
     {
         if (playerCamera != null && spotLight != null)
         {
             float cameraY = playerCamera.transform.position.y;
-            float t = Mathf.InverseLerp(-50, -200, cameraY);
-            spotLight.intensity = Mathf.Lerp(0, 270, t);
+            float t = Mathf.InverseLerp(spotLightStartY, spotLightFullY, cameraY);
+            spotLight.intensity = Mathf.Lerp(0.0f, spotLightMaxIntensity, t);
         }
-        
+
         if (isActive)
         {
             // Mouse look (camera rotation)
@@ -215,37 +233,59 @@ public class SimulationModeCameraRig : MonoBehaviour
     public void ResetPositionAndRotation()
     {
         Vector3 newPosition = new Vector3(0, -12, -6);
+        ResetPositionAndRotation(newPosition);
+    }
 
+    /// <summary>
+    /// Resets the camera rig to a supplied location-safe starting position and its normal orientation.
+    /// </summary>
+    public void ResetPositionAndRotation(Vector3 newPosition)
+    {
+        SetPositionAndRotation(newPosition, 0.0f, 0.0f);
+    }
+
+    /// <summary>
+    /// Teleports the rig and synchronizes its internal yaw and pitch so the pose remains stable.
+    /// This supports both normal camera resets and temporary authored inspection views.
+    /// </summary>
+    public void SetPositionAndRotation(Vector3 newPosition, float yawDegrees, float pitchDegrees)
+    {
         if (controller != null)
         {
             // Disabling and re-enabling the controller is a reliable way to teleport it.
+            bool controllerWasEnabled = controller.enabled;
             controller.enabled = false;
             transform.position = newPosition;
-            controller.enabled = true;
+            controller.enabled = controllerWasEnabled;
         }
         else
         {
             transform.position = newPosition;
         }
-        
-        // Reset rotation variables
-        rotationX = 0f;
-        rotationY = 0f;
+
+        rotationX = yawDegrees;
+        rotationY = Mathf.Clamp(pitchDegrees, -90.0f, 90.0f);
         currentVelocity = Vector3.zero;
-        
-        // Apply rotation reset
-        transform.rotation = Quaternion.Euler(0, rotationX, 0);
+
+        transform.rotation = Quaternion.Euler(0.0f, rotationX, 0.0f);
         if (playerCamera != null)
         {
-            playerCamera.transform.localRotation = Quaternion.Euler(rotationY, 0, 0);
+            playerCamera.transform.localRotation = Quaternion.Euler(rotationY, 0.0f, 0.0f);
         }
 
-        // Update SceneData camera position
-        if (entityManager != null && entityManager.Exists(sceneDataEntity))
+        World activeWorld = World.DefaultGameObjectInjectionWorld;
+        if (activeWorld != null && activeWorld.IsCreated)
         {
-            var sceneData = entityManager.GetComponentData<SceneData>(sceneDataEntity);
-            sceneData.CameraPosition = transform.position;
-            entityManager.SetComponentData(sceneDataEntity, sceneData);
+            if (entityManager.Exists(sceneDataEntity))
+            {
+                SceneData sceneData = entityManager.GetComponentData<SceneData>(sceneDataEntity);
+                sceneData.CameraPosition = transform.position;
+                entityManager.SetComponentData(sceneDataEntity, sceneData);
+            }
+            else
+            {
+                Debug.LogError("[SimulationModeCameraRig] SceneData entity not found during camera reset.");
+            }
         }
     }
 

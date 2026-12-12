@@ -32,7 +32,6 @@ namespace OceanViz3
                 // Material overrides for shader properties
                 AddComponent(entity, new ScreenDisplayStartOverride { Value = new float4(0, 0, 0, 0) });
                 AddComponent(entity, new ScreenDisplayEndOverride { Value = new float4(1, 0, 0, 0) });
-                AddComponent(entity, new TurbulenceStrengthOverride { Value = 0.0f });
                 AddComponent(entity, new WavesMotionStrengthOverride { Value = 0.0f });
                 AddComponent(entity, new StaticEntitySpawnSiteIndex { Value = -1 });
                 
@@ -58,16 +57,9 @@ namespace OceanViz3
     }
 
     /// <summary>
-    /// Material property override for turbulence strength shader property
-    /// </summary>
-    [MaterialProperty("_TurbulenceStrength")]
-    public struct TurbulenceStrengthOverride : IComponentData
-    {
-        public float Value;
-    }
-
-    /// <summary>
-    /// Material property override for waves motion strength shader property
+    /// Material property override for the species' surface wave strength. The shader adds a vertical
+    /// world-space offset from the same wave noise as the water surface, scaled by this value, so floating
+    /// species ride the surface waves; 0 disables it. It never scales the mesh.
     /// </summary>
     [MaterialProperty("_WavesMotionStrength")]
     public struct WavesMotionStrengthOverride : IComponentData

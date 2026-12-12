@@ -50,7 +50,7 @@ namespace OceanViz3
         /// List of active views in the scene.
         /// </summary>
         public List<View> views = new List<View>();
-        public List<float> turbidityPerView = new List<float> { 0.5f, 0.5f, 0.5f, 0.5f };
+        public List<float> turbidityPerView = new List<float> { LocationScript.DefaultTurbidity, LocationScript.DefaultTurbidity, LocationScript.DefaultTurbidity, LocationScript.DefaultTurbidity };
         
         /// <summary>
         /// List of active dynamic entity groups (e.g., fish schools) in the scene.
@@ -75,12 +75,15 @@ namespace OceanViz3
         private DropdownField addDynamicRowDropdownField;
         private DropdownField addStaticRowDropdownField;
         private DropdownField locationsDropdownField;
+        private Slider waterCurrentStrengthSlider;
         private VisualElement addDynamicRowButton;
         private VisualElement addStaticRowButton;
         private EventCallback<ChangeEvent<string>> dynamicSpeciesChangeCallback;
         private EventCallback<ChangeEvent<string>> staticSpeciesChangeCallback;
         private readonly HashSet<string> availableDynamicSpeciesNames = new HashSet<string>();
         private readonly HashSet<string> availableStaticSpeciesNames = new HashSet<string>();
+        private readonly Dictionary<string, string> unavailableStaticSpeciesReasons = new Dictionary<string, string>();
+        private readonly Dictionary<string, string> unavailableDynamicSpeciesReasons = new Dictionary<string, string>();
         public VisualTreeAsset DynamicGroupDataRow;
         public VisualTreeAsset StaticGroupDataRow;
         public VisualTreeAsset ViewsSetupPopup;
@@ -114,9 +117,30 @@ namespace OceanViz3
         private bool isAutomaticCameraModeActive;
         private Button playSimulationButton;
         private Button pauseSimulationButton;
+        private Button activateAutomaticCameraModeButton;
+        private Button terrainInspectionButton;
+        private Button terrainInspectionCloseButton;
+        private VisualElement dataFeeder;
+        private VisualElement mainMenuButton;
+        private VisualElement simulationPlaybackControls;
+        private VisualElement cameraModeControls;
+        private readonly ProceduralTerrainInspectionMode terrainInspectionMode = new ProceduralTerrainInspectionMode();
+        private const float TerrainPreviewSidebarWidth = 360.0f;
+        private VisualElement terrainPreviewSidebar;
+        private Button previewColorGradientButton;
+        private Button previewRenderedButton;
+        private Button previewMaterialTypesButton;
+        private Label previewMaterialLegend;
+        private Label previewHeightLegend;
+        private VisualElement proceduralGenerationProgress;
+        private Label proceduralLoadingText;
+        private ProgressBar proceduralLoadingProgress;
+        public bool IsTerrainPreviewActive => terrainInspectionMode.IsActive;
+        public TerrainPreviewDisplayMode SelectedTerrainPreviewDisplayMode => terrainInspectionMode.DisplayMode;
         private bool isSimulationPaused;
         private EntityHoverController entityHoverController;
         private SceneSetupFileDialogs sceneSetupFileDialogs;
+        private ConfirmationDialog confirmationDialog;
         private bool useSyntheticEntityHover;
         private Vector2 syntheticEntityHoverScreenPosition;
 
@@ -130,12 +154,15 @@ namespace OceanViz3
             entityHoverController = new EntityHoverController();
             entityHoverController.Setup(mainScene, this, mainGui);
             sceneSetupFileDialogs = new SceneSetupFileDialogs(mainGui);
+            confirmationDialog = new ConfirmationDialog(mainGui, "SimulationConfirmationDialog");
 
             // Main Menu Button
-            var mainMenuButton = mainGui.Q<Button>("MainMenuButton");
+            mainMenuButton = mainGui.Q<Button>("MainMenuButton");
+            Debug.Assert(mainMenuButton != null, "[SimulationModeManager] MainMenuButton is required.");
             mainMenuButton.RegisterCallback<ClickEvent>((evt) => this.mainScene.ToggleMainMenu());
 
             SetupSimulationPlaybackControls();
+            SetupTerrainInspectionButton();
 
             // LocationsDropdownField
             locationsDropdownField = mainGui.Q<DropdownField>("LocationsDropdownField");
@@ -144,12 +171,19 @@ namespace OceanViz3
             {
                 locationsDropdownField.choices.Add(mainScene.locationNames[i]);
             }
+            locationsDropdownField.choices.Add(MainScene.ProceduralDisplayName);
             if (mainScene.locationNames.Count > 0)
             {
                 locationsDropdownField.value = mainScene.currentLocationName;
             }
             locationChangeCallback = (evt) => OnLocationLocationDropdownFieldChanged(evt.newValue);
             locationsDropdownField.RegisterCallback(locationChangeCallback);
+
+            waterCurrentStrengthSlider = mainGui.Q<Slider>("WaterCurrentStrengthSlider");
+            Debug.Assert(waterCurrentStrengthSlider != null, "[SimulationModeManager] WaterCurrentStrengthSlider is required.");
+            waterCurrentStrengthSlider.lowValue = LocationScript.MinWaterCurrentStrength;
+            waterCurrentStrengthSlider.highValue = LocationScript.MaxWaterCurrentStrength;
+            waterCurrentStrengthSlider.RegisterValueChangedCallback(OnWaterCurrentStrengthSliderValueChanged);
             
             //// Presets
             if (DynamicGroupDataRow == null){Debug.LogError("[SimulationModeManager] DynamicGroupDataRow is null");}
@@ -182,6 +216,9 @@ namespace OceanViz3
             addDynamicRowDropdownField.formatSelectedValueCallback = FormatDynamicSpeciesChoice;
             addStaticRowDropdownField.formatListItemCallback = FormatStaticSpeciesChoice;
             addStaticRowDropdownField.formatSelectedValueCallback = FormatStaticSpeciesChoice;
+            // Availability reasons make entries longer than the side panel, so the lists open at content width.
+            ContentWidthDropdown.Attach(addDynamicRowDropdownField);
+            ContentWidthDropdown.Attach(addStaticRowDropdownField);
 
             // Set the default value of the dropdown to the first element of the choices list
             addDynamicRowDropdownField.value = addDynamicRowDropdownField.choices[0];
@@ -212,7 +249,9 @@ namespace OceanViz3
             mainGui.Q<Button>("ActivateSwimModeButton").RegisterCallback<ClickEvent>((evt) => ActivateSwimMode());
             
             // Automatic camera mode
-            mainGui.Q<Button>("ActivateAutomaticCameraModeButton").RegisterCallback<ClickEvent>((evt) => ActivateAutomaticCameraMode());
+            activateAutomaticCameraModeButton = mainGui.Q<Button>("ActivateAutomaticCameraModeButton");
+            Debug.Assert(activateAutomaticCameraModeButton != null, "[SimulationModeManager] ActivateAutomaticCameraModeButton is required.");
+            activateAutomaticCameraModeButton.RegisterCallback<ClickEvent>((evt) => ActivateAutomaticCameraMode());
 
             // Save/Load scene setup
             Button saveSceneButton = mainGui.Q<Button>("SaveScene");
@@ -245,6 +284,228 @@ namespace OceanViz3
             playSimulationButton.clicked += PlaySimulation;
             pauseSimulationButton.clicked += PauseSimulation;
             SetSimulationPaused(false);
+        }
+
+        private void SetupTerrainInspectionButton()
+        {
+            terrainInspectionButton = mainGui.Q<Button>("TerrainInspectionButton");
+            terrainInspectionCloseButton = mainGui.Q<Button>("TerrainInspectionCloseButton");
+            dataFeeder = mainGui.Q<VisualElement>("DataFeeder");
+            simulationPlaybackControls = mainGui.Q<VisualElement>("SimulationPlaybackControls");
+            cameraModeControls = mainGui.Q<VisualElement>("CameraModeControls");
+            Debug.Assert(terrainInspectionButton != null, "[SimulationModeManager] TerrainInspectionButton is required.");
+            Debug.Assert(terrainInspectionCloseButton != null, "[SimulationModeManager] TerrainInspectionCloseButton is required.");
+            Debug.Assert(dataFeeder != null, "[SimulationModeManager] DataFeeder is required.");
+            Debug.Assert(simulationPlaybackControls != null, "[SimulationModeManager] SimulationPlaybackControls is required.");
+            Debug.Assert(cameraModeControls != null, "[SimulationModeManager] CameraModeControls is required.");
+            terrainPreviewSidebar = mainGui.Q<VisualElement>("TerrainPreviewSidebar");
+            previewColorGradientButton = mainGui.Q<Button>("PreviewColorGradientButton");
+            previewRenderedButton = mainGui.Q<Button>("PreviewRenderedButton");
+            previewMaterialTypesButton = mainGui.Q<Button>("PreviewMaterialTypesButton");
+            previewMaterialLegend = mainGui.Q<Label>("PreviewMaterialLegend");
+            previewHeightLegend = mainGui.Q<Label>("PreviewHeightLegend");
+            Debug.Assert(previewHeightLegend != null, "Terrain preview requires its fixed height legend.");
+
+            Debug.Assert(previewMaterialTypesButton != null && previewMaterialLegend != null,
+                "[SimulationModeManager] Material preview requires its button and legend.");
+            proceduralGenerationProgress = mainGui.Q<VisualElement>("ProceduralGenerationProgress");
+            proceduralLoadingText = mainGui.Q<Label>("ProceduralLoadingText");
+            proceduralLoadingProgress = mainGui.Q<ProgressBar>("ProceduralLoadingProgress");
+            Debug.Assert(terrainPreviewSidebar != null && previewColorGradientButton != null && previewRenderedButton != null,
+                "[SimulationModeManager] Terrain preview controls are required.");
+            Debug.Assert(proceduralGenerationProgress != null && proceduralLoadingText != null && proceduralLoadingProgress != null,
+                "[SimulationModeManager] Terrain preview progress controls are required.");
+            terrainPreviewSidebar.style.width = TerrainPreviewSidebarWidth;
+            terrainInspectionButton.clicked += ToggleTerrainInspectionMode;
+            terrainInspectionCloseButton.clicked += ExitTerrainInspectionMode;
+            previewColorGradientButton.clicked += () => SetTerrainPreviewDisplayMode(TerrainPreviewDisplayMode.ColorGradient);
+            previewRenderedButton.clicked += () => SetTerrainPreviewDisplayMode(TerrainPreviewDisplayMode.Rendered);
+            previewMaterialTypesButton.clicked += () => SetTerrainPreviewDisplayMode(TerrainPreviewDisplayMode.MaterialTypes);
+            terrainInspectionButton.style.display = DisplayStyle.None;
+            terrainInspectionCloseButton.style.display = DisplayStyle.None;
+        }
+
+        private void ToggleTerrainInspectionMode()
+        {
+            if (terrainInspectionMode.IsActive)
+            {
+                ExitTerrainInspectionMode();
+                return;
+            }
+
+            EnterTerrainInspectionMode(TerrainPreviewDisplayMode.ColorGradient);
+        }
+
+        public void EnterTerrainInspectionMode(TerrainPreviewDisplayMode displayMode)
+        {
+            if (mainScene.currentLocationScript == null || !mainScene.currentLocationScript.IsProcedural)
+            {
+                Debug.LogWarning("[SimulationModeManager] Terrain preview requires a procedural location.");
+                return;
+            }
+
+            SimulationModeCameraRig rig = cameraRig.GetComponent<SimulationModeCameraRig>();
+            Debug.Assert(rig != null, "[SimulationModeManager] Terrain inspection requires SimulationModeCameraRig.");
+            if (rig.isActive)
+            {
+                DectivateSwimMode();
+            }
+            if (isAutomaticCameraModeActive)
+            {
+                DectivateAutomaticCameraMode();
+            }
+
+            float previewWidth = Mathf.Max(mainGui.resolvedStyle.width, Screen.width);
+            terrainInspectionMode.Enter(mainScene, TerrainPreviewSidebarWidth, previewWidth, IsPointerInTerrainPreviewView);
+            SetTerrainPreviewDisplayMode(displayMode);
+            SetTerrainInspectionInterface(true);
+        }
+
+        public void SetTerrainPreviewHidden(bool hidden)
+        {
+            terrainInspectionMode.SetTerrainHidden(hidden);
+        }
+
+        private void SetTerrainPreviewDisplayMode(TerrainPreviewDisplayMode displayMode)
+        {
+            terrainInspectionMode.SetDisplayMode(displayMode);
+            previewHeightLegend.text = "Fixed relief scale: 0 to " + ProceduralTerrainInspectionMode.ColorSpanMetres.ToString("0") +
+                " m above patch minimum (" + terrainInspectionMode.ColorBaseElevation.ToString("0.0") + " m)";
+            previewColorGradientButton.SetEnabled(displayMode != TerrainPreviewDisplayMode.ColorGradient);
+            previewRenderedButton.SetEnabled(displayMode != TerrainPreviewDisplayMode.Rendered);
+            previewMaterialTypesButton.SetEnabled(displayMode != TerrainPreviewDisplayMode.MaterialTypes);
+            previewMaterialLegend.style.display = DisplayStyle.None;
+            if (displayMode == TerrainPreviewDisplayMode.MaterialTypes) previewMaterialLegend.style.display = DisplayStyle.Flex;
+            previewHeightLegend.style.display = DisplayStyle.None;
+            if (displayMode == TerrainPreviewDisplayMode.ColorGradient) previewHeightLegend.style.display = DisplayStyle.Flex;
+        }
+
+        /// <summary>
+        /// True only while the pointer is over the visible terrain preview: inside the preview camera's
+        /// area of the focused window, and not over the sidebar, progress text, popups, menus or other GUI.
+        /// The preview's orbit and wheel zoom react only then.
+        /// </summary>
+        internal bool IsPointerInTerrainPreviewView(Vector2 screenPosition)
+        {
+            if (!Application.isFocused)
+            {
+                return false;
+            }
+            if (!terrainInspectionMode.ViewPixelRect.Contains(screenPosition))
+            {
+                return false;
+            }
+            return !IsPointerOverTerrainPreviewGui(screenPosition);
+        }
+
+        private bool IsPointerOverTerrainPreviewGui(Vector2 screenPosition)
+        {
+            if (mainScene.IsMainMenuVisible)
+            {
+                return true;
+            }
+            if (mainScene.IsPointerOverFpsCounter(screenPosition))
+            {
+                return true;
+            }
+            Debug.Assert(mainGui != null && mainGui.panel != null,
+                "[SimulationModeManager] Terrain preview requires an active UI panel.");
+            Vector2 topDownScreenPosition = new Vector2(screenPosition.x, Screen.height - screenPosition.y);
+            Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(mainGui.panel, topDownScreenPosition);
+            if (terrainPreviewSidebar.worldBound.Contains(panelPosition))
+            {
+                return true;
+            }
+            if (proceduralGenerationProgress.resolvedStyle.display != DisplayStyle.None &&
+                (proceduralLoadingText.worldBound.Contains(panelPosition) ||
+                 proceduralLoadingProgress.worldBound.Contains(panelPosition)))
+            {
+                return true;
+            }
+
+            VisualElement picked = mainGui.panel.Pick(panelPosition);
+            while (picked != null && picked != mainGui.panel.visualTree)
+            {
+                if (picked is Button || picked is Slider || picked is DropdownField || picked is Toggle ||
+                    picked is TextField || picked is Label || picked is ScrollView || picked.focusable)
+                {
+                    return true;
+                }
+                picked = picked.parent;
+            }
+            return false;
+        }
+
+        public void ExitTerrainInspectionMode()
+        {
+            if (!terrainInspectionMode.IsActive)
+            {
+                return;
+            }
+
+            terrainInspectionMode.Exit();
+            SetTerrainInspectionInterface(false);
+        }
+
+        private void SetTerrainInspectionInterface(bool inspectionActive)
+        {
+            Debug.Assert(terrainInspectionButton != null, "[SimulationModeManager] TerrainInspectionButton is required.");
+            Debug.Assert(terrainInspectionCloseButton != null, "[SimulationModeManager] TerrainInspectionCloseButton is required.");
+            if (inspectionActive)
+            {
+                dataFeeder.style.display = DisplayStyle.None;
+                terrainPreviewSidebar.style.display = DisplayStyle.Flex;
+                mainMenuButton.style.display = DisplayStyle.None;
+                simulationPlaybackControls.style.display = DisplayStyle.None;
+                cameraModeControls.style.display = DisplayStyle.None;
+                terrainInspectionButton.style.display = DisplayStyle.None;
+                terrainInspectionCloseButton.style.display = DisplayStyle.Flex;
+            }
+            else
+            {
+                dataFeeder.style.display = DisplayStyle.Flex;
+                terrainPreviewSidebar.style.display = DisplayStyle.None;
+                mainMenuButton.style.display = DisplayStyle.Flex;
+                simulationPlaybackControls.style.display = DisplayStyle.Flex;
+                cameraModeControls.style.display = DisplayStyle.Flex;
+                terrainInspectionCloseButton.style.display = DisplayStyle.None;
+                terrainInspectionButton.style.display = DisplayStyle.Flex;
+                terrainInspectionButton.tooltip = "Open Terrain Preview";
+                Color borderColor = new Color32(0x66, 0x66, 0x66, 0xFF);
+                terrainInspectionButton.style.borderLeftColor = borderColor;
+                terrainInspectionButton.style.borderRightColor = borderColor;
+                terrainInspectionButton.style.borderTopColor = borderColor;
+                terrainInspectionButton.style.borderBottomColor = borderColor;
+            }
+        }
+
+        private void RefreshTerrainInspectionAvailability()
+        {
+            bool proceduralLocationActive = mainScene != null &&
+                mainScene.currentLocationScript != null &&
+                mainScene.currentLocationScript.IsProcedural;
+            if (!proceduralLocationActive)
+            {
+                ExitTerrainInspectionMode();
+            }
+            if (proceduralLocationActive)
+            {
+                if (terrainInspectionMode.IsActive)
+                {
+                    terrainInspectionButton.style.display = DisplayStyle.None;
+                    terrainInspectionCloseButton.style.display = DisplayStyle.Flex;
+                }
+                else
+                {
+                    terrainInspectionButton.style.display = DisplayStyle.Flex;
+                    terrainInspectionCloseButton.style.display = DisplayStyle.None;
+                }
+            }
+            else
+            {
+                terrainInspectionButton.style.display = DisplayStyle.None;
+                terrainInspectionCloseButton.style.display = DisplayStyle.None;
+            }
         }
 
         private void DrawPlaySimulationIcon(MeshGenerationContext context)
@@ -939,6 +1200,12 @@ namespace OceanViz3
                 return;
             }
 
+            if (mainScene.currentLocationScript != null && mainScene.currentLocationScript.IsProcedural)
+            {
+                Debug.LogWarning("[SimulationModeManager] Temporary procedural locations cannot be saved as scene setups.");
+                return;
+            }
+
             if (!MainScene.IsReady || !LocationScript.IsReady)
             {
                 Debug.LogWarning("[SimulationModeManager] Cannot save scene setup; simulation is not ready.");
@@ -1023,6 +1290,11 @@ namespace OceanViz3
                 Debug.Assert(false, "[SimulationModeManager] Failed to parse scene setup JSON.");
                 return;
             }
+            if (setup.locationName == MainScene.ProceduralDisplayName)
+            {
+                Debug.LogError("[SimulationModeManager] Temporary procedural locations cannot be loaded from scene setups.");
+                return;
+            }
 
             Debug.Assert(mainScene.simulationAPI != null, "[SimulationModeManager] SimulationAPI is null; cannot apply setup.");
             if (mainScene.simulationAPI == null)
@@ -1054,11 +1326,14 @@ namespace OceanViz3
             // The initial location is loaded before Simulation mode becomes active,
             // so its location-ready callback cannot refresh the species pickers.
             RefreshSpeciesAvailabilityUI();
+            RefreshTerrainInspectionAvailability();
             UpdateHudVisibility();
         }
 
         public override void ExitMode()
         {
+            confirmationDialog.TryCancel();
+            ExitTerrainInspectionMode();
             sceneSetupFileDialogs.Close();
             SetSimulationPaused(false);
             entityHoverController.Deactivate();
@@ -1136,6 +1411,11 @@ namespace OceanViz3
                 return false;
             }
 
+            if (terrainInspectionMode.IsActive)
+            {
+                return false;
+            }
+
             if (mainGui.resolvedStyle.display == DisplayStyle.None ||
                 mainGui.resolvedStyle.opacity < 0.5f)
             {
@@ -1167,6 +1447,11 @@ namespace OceanViz3
         
         public override void OnLocationReady()
         {
+            ExitTerrainInspectionMode();
+            Button saveSceneButton = mainGui.Q<Button>("SaveScene");
+            Debug.Assert(saveSceneButton != null, "[SimulationModeManager] Save Scene button is required.");
+            Debug.Assert(mainScene.currentLocationScript != null, "[SimulationModeManager] A ready location is required.");
+            saveSceneButton.SetEnabled(!mainScene.currentLocationScript.IsProcedural);
             entityHoverController.Clear();
             EntityHoverSpatialIndexSystem hoverIndexSystem =
                 World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<EntityHoverSpatialIndexSystem>();
@@ -1175,6 +1460,9 @@ namespace OceanViz3
                 hoverIndexSystem.RequestStaticRebuild();
             }
             RefreshSpeciesAvailabilityUI();
+            RefreshTerrainInspectionAvailability();
+            bool hasAutomaticCameraPath = mainScene.currentLocationScript != null && mainScene.currentLocationScript.dollyCart != null;
+            activateAutomaticCameraModeButton.SetEnabled(hasAutomaticCameraPath);
 
             // After the new location is loaded, update all dynamic entities groups
             foreach (DynamicEntitiesGroup group in dynamicEntitiesGroups)
@@ -1232,6 +1520,24 @@ namespace OceanViz3
 
         private void OnLocationLocationDropdownFieldChanged(string locationName)
         {
+            if (locationName == MainScene.ProceduralDisplayName)
+            {
+                bool alreadyProcedural = mainScene.currentLocationScript != null && mainScene.currentLocationScript.IsProcedural;
+                if (alreadyProcedural || EntityGroupCount == 0)
+                {
+                    mainScene.SwitchProceduralLocation();
+                    return;
+                }
+
+                string previousLocationName = mainScene.currentLocationName;
+                confirmationDialog.Show(
+                    "Enter Procedural Location?",
+                    DescribeGroupRemoval("Entering the Procedural Location"),
+                    "Enter",
+                    mainScene.SwitchProceduralLocation,
+                    () => SetLocationDisplayValue(previousLocationName));
+                return;
+            }
             if (cameraRig != null)
             {
                 var cameraRigController = cameraRig.GetComponent<SimulationModeCameraRig>();
@@ -1417,10 +1723,13 @@ namespace OceanViz3
                 return;
             }
 
+            // Taken before loading starts, so groups whose loads overlap never share an ID (their schools would clash).
+            int dynamicEntityId = nextDynamicEntityGroupId;
+            nextDynamicEntityGroupId++;
             DynamicEntitiesGroup dynamicEntitiesGroup = new DynamicEntitiesGroup();
             dynamicEntitiesGroup.Setup(
                 name: groupName,
-                dynamicEntityId: nextDynamicEntityGroupId,
+                dynamicEntityId: dynamicEntityId,
                 dynamicEntityPreset: selectedPreset,
                 dataRow: dataRow,
                 viewsCount: views.Count,
@@ -1439,7 +1748,6 @@ namespace OceanViz3
                 await dynamicEntitiesGroup.LoadAndSpawnGroup();
                 dynamicEntitiesGroups.Add(dynamicEntitiesGroup);
                 dynamicEntitiesGroup.OnDeleteRequest += HandleGroupDeleteRequest;
-                nextDynamicEntityGroupId++;
             }
             catch (Exception e)
             {
@@ -1458,7 +1766,7 @@ namespace OceanViz3
         {
             if (!IsStaticSpeciesAvailable(addStaticRowDropdownField.value))
             {
-                Debug.LogWarning("[SimulationModeManager] Cannot add static species without a matching terrain or mesh habitat in the current location: " + addStaticRowDropdownField.value);
+                Debug.LogWarning("[SimulationModeManager] Cannot add static species without suitable seabed or a mesh habitat in the current location: " + addStaticRowDropdownField.value);
                 return;
             }
 
@@ -1469,6 +1777,8 @@ namespace OceanViz3
         {
             availableDynamicSpeciesNames.Clear();
             availableStaticSpeciesNames.Clear();
+            unavailableStaticSpeciesReasons.Clear();
+            unavailableDynamicSpeciesReasons.Clear();
 
             if (mainScene != null && mainScene.currentLocationScript != null && GroupPresetsManager.Instance != null)
             {
@@ -1479,14 +1789,30 @@ namespace OceanViz3
                     {
                         availableDynamicSpeciesNames.Add(preset.name);
                     }
+                    else if (preset.habitats != null && preset.habitats.Length > 0)
+                    {
+                        unavailableDynamicSpeciesReasons[preset.name] =
+                            mainScene.currentLocationScript.GetBoidHabitatUnavailableReason(preset.habitats[0]);
+                    }
                 }
 
-                HashSet<string> availableStaticHabitats = mainScene.currentLocationScript.GetAvailableStaticSpawnHabitatNames();
-                foreach (StaticEntityPreset preset in GroupPresetsManager.Instance.staticEntitiesPresetsList)
+                HashSet<string> availableMeshHabitats = mainScene.currentLocationScript.GetAvailableMeshHabitatNames();
+                // Between unloading one location and preparing the next, no static species is available yet.
+                bool locationPrepared = mainScene.StaticEntityLocationCache.TryGetPrepared(
+                    mainScene.currentLocationScript, out StaticEntityLocationDataCache.LocationData locationData);
+                if (locationPrepared)
                 {
-                    if (HasAnyAvailableHabitat(preset.habitats, availableStaticHabitats))
+                    foreach (StaticEntityPreset preset in GroupPresetsManager.Instance.staticEntitiesPresetsList)
                     {
-                        availableStaticSpeciesNames.Add(preset.name);
+                        StaticSpeciesAvailability availability = locationData.GetSpeciesAvailability(preset, availableMeshHabitats);
+                        if (availability.IsAvailable)
+                        {
+                            availableStaticSpeciesNames.Add(preset.name);
+                        }
+                        else
+                        {
+                            unavailableStaticSpeciesReasons[preset.name] = availability.Reason;
+                        }
                     }
                 }
             }
@@ -1539,7 +1865,12 @@ namespace OceanViz3
                 return speciesName;
             }
 
-            return "<color=#777777>" + speciesName + " (no matching habitat)</color>";
+            string reason = "no matching habitat";
+            if (!string.IsNullOrEmpty(speciesName) && unavailableDynamicSpeciesReasons.TryGetValue(speciesName, out string locationReason))
+            {
+                reason = locationReason;
+            }
+            return "<color=#777777>" + speciesName + " (" + reason + ")</color>";
         }
 
         private string FormatStaticSpeciesChoice(string speciesName)
@@ -1549,7 +1880,12 @@ namespace OceanViz3
                 return speciesName;
             }
 
-            return "<color=#777777>" + speciesName + " (no matching habitat)</color>";
+            string reason = "no habitat here";
+            if (!string.IsNullOrEmpty(speciesName) && unavailableStaticSpeciesReasons.TryGetValue(speciesName, out string locationReason))
+            {
+                reason = locationReason;
+            }
+            return "<color=#777777>" + speciesName + " (" + reason + ")</color>";
         }
 
         private bool IsDynamicSpeciesAvailable(string speciesName)
@@ -1586,65 +1922,9 @@ namespace OceanViz3
             return false;
         }
 
-        public async Task SpawnStaticPreset(string presetName, string groupName)
+        public Task SpawnStaticPreset(string presetName, string groupName)
         {
-            MainScene.SetReadyState(false);
-            if (GroupPresetsManager.Instance == null)
-            {
-                Debug.LogError("[MainScene] GroupPresetsManager.Instance is null. Make sure it's properly initialized.");
-                return;
-            }
-            
-            Debug.Log($"[MainScene] Attempting to spawn static preset: {presetName}");
-            StaticEntityPreset selectedPreset = GroupPresetsManager.Instance.GetStaticPresetByName(presetName);
-            
-            if (selectedPreset == null)
-            {
-                Debug.LogError($"[MainScene] Error: Static preset '{presetName}' not found in the presets list.");
-                return;
-            }
-
-            if (selectedPreset.habitats == null || selectedPreset.habitats.Length == 0)
-            {
-                Debug.LogError($"[MainScene] Error: Static preset '{presetName}' has no habitats defined.");
-                return;
-            }
-
-            VisualElement dataRow = StaticGroupDataRow.CloneTree();
-            mainGui.Q<VisualElement>("DataRows").Add(dataRow);
-
-            StaticEntitiesGroup staticEntitiesGroup = new StaticEntitiesGroup();
-            staticEntitiesGroup.Setup(
-                name: groupName,
-                dataRow: dataRow,
-                viewsCount: views.Count,
-                staticEntitiesGroupId: nextStaticEntityGroupId,
-                staticEntityPreset: selectedPreset
-            );
-            RegisterViewsSetupButton(dataRow, staticEntitiesGroup);
-            
-            try
-            {
-                await staticEntitiesGroup.LoadAndSpawnGroup();
-                staticEntitiesGroups.Add(staticEntitiesGroup);
-                if (mainScene.currentLocationScript != null)
-                {
-                    mainScene.currentLocationScript.ApplyWaterCurrentSettingsToStaticEntityGroup(staticEntitiesGroup);
-                }
-                staticEntitiesGroup.OnDeleteRequest += HandleStaticGroupDeleteRequest;
-                nextStaticEntityGroupId++;
-            }
-            catch (Exception e)
-            {
-                Debug.LogError($"[MainScene] Failed to load and spawn static entities group: {e.Message}");
-                mainGui.Q<VisualElement>("DataRows").Remove(dataRow);
-                return;
-            }
-            finally
-            {
-                MainScene.SetReadyState(true);
-                Debug.Log("[MainScene] SpawnStaticPreset completed, IsReady set to true");
-            }
+            return SpawnStaticGroup(presetName, groupName, null);
         }
 
         /// <summary>
@@ -1653,66 +1933,73 @@ namespace OceanViz3
         /// <param name="presetName">Static preset name</param>
         /// <param name="groupName">Display name for the group</param>
         /// <param name="habitats">Habitats to use when creating the group's ECS habitat buffer</param>
-        public async Task SpawnStaticPresetInHabitats(string presetName, string groupName, string[] habitats)
+        public Task SpawnStaticPresetInHabitats(string presetName, string groupName, string[] habitats)
         {
-            MainScene.SetReadyState(false);
-            if (GroupPresetsManager.Instance == null)
+            bool hasHabitats = habitats != null && habitats.Length > 0;
+            Debug.Assert(hasHabitats, "[SimulationModeManager] SpawnStaticPresetInHabitats requires at least one habitat.");
+            if (!hasHabitats)
             {
-                Debug.LogError("[MainScene] GroupPresetsManager.Instance is null. Make sure it's properly initialized.");
-                return;
+                return Task.CompletedTask;
             }
 
-            if (habitats == null || habitats.Length == 0)
-            {
-                Debug.LogError("[MainScene] SpawnStaticPresetInHabitats requires at least one habitat.");
-                Debug.Assert(false, "SpawnStaticPresetInHabitats called with empty habitats.");
-                return;
-            }
+            return SpawnStaticGroup(presetName, groupName, habitats);
+        }
 
-            Debug.Log("[MainScene] Attempting to spawn static preset in habitats: " + presetName + " as '" + groupName + "'");
+        /// <summary>
+        /// Shared static spawn path. An unknown preset is logged and skipped before MainScene.IsReady
+        /// is cleared; once cleared, IsReady is always restored, whether loading succeeds or throws.
+        /// </summary>
+        private async Task SpawnStaticGroup(string presetName, string groupName, string[] overrideHabitats)
+        {
+            Debug.Assert(GroupPresetsManager.Instance != null, "[SimulationModeManager] GroupPresetsManager must be initialized before spawning static presets.");
+
             StaticEntityPreset selectedPreset = GroupPresetsManager.Instance.GetStaticPresetByName(presetName);
-
             if (selectedPreset == null)
             {
-                Debug.LogError("[MainScene] Error: Static preset '" + presetName + "' not found in the presets list.");
+                Debug.LogError("[SimulationModeManager] Static preset '" + presetName + "' not found in the presets list.");
                 return;
             }
 
-            VisualElement dataRow = StaticGroupDataRow.CloneTree();
-            mainGui.Q<VisualElement>("DataRows").Add(dataRow);
-
-            StaticEntitiesGroup staticEntitiesGroup = new StaticEntitiesGroup();
-            staticEntitiesGroup.Setup(
-                name: groupName,
-                dataRow: dataRow,
-                viewsCount: views.Count,
-                staticEntitiesGroupId: nextStaticEntityGroupId,
-                staticEntityPreset: selectedPreset
-            );
-            staticEntitiesGroup.SetOverrideHabitats(habitats);
-            RegisterViewsSetupButton(dataRow, staticEntitiesGroup);
-
+            Debug.Log("[SimulationModeManager] Spawning static preset '" + presetName + "' as '" + groupName + "'");
+            MainScene.SetReadyState(false);
+            VisualElement dataRow = null;
             try
             {
+                dataRow = StaticGroupDataRow.CloneTree();
+                VisualElement staticDataRows = mainGui.Q<VisualElement>("StaticDataRows");
+                Debug.Assert(staticDataRows != null, "[SimulationModeManager] StaticDataRows is required.");
+                staticDataRows.Add(dataRow);
+
+                StaticEntitiesGroup staticEntitiesGroup = new StaticEntitiesGroup();
+                staticEntitiesGroup.Setup(
+                    name: groupName,
+                    dataRow: dataRow,
+                    viewsCount: views.Count,
+                    staticEntitiesGroupId: nextStaticEntityGroupId,
+                    staticEntityPreset: selectedPreset
+                );
+                if (overrideHabitats != null)
+                {
+                    staticEntitiesGroup.SetOverrideHabitats(overrideHabitats);
+                }
+                RegisterViewsSetupButton(dataRow, staticEntitiesGroup);
+
                 await staticEntitiesGroup.LoadAndSpawnGroup();
                 staticEntitiesGroups.Add(staticEntitiesGroup);
-                if (mainScene.currentLocationScript != null)
-                {
-                    mainScene.currentLocationScript.ApplyWaterCurrentSettingsToStaticEntityGroup(staticEntitiesGroup);
-                }
                 staticEntitiesGroup.OnDeleteRequest += HandleStaticGroupDeleteRequest;
                 nextStaticEntityGroupId++;
             }
             catch (Exception e)
             {
-                Debug.LogError("[MainScene] Failed to load and spawn static entities group: " + e.Message);
-                mainGui.Q<VisualElement>("DataRows").Remove(dataRow);
-                return;
+                Debug.LogError("[SimulationModeManager] Failed to load and spawn static entities group '" + groupName + "': " + e);
+                if (dataRow != null)
+                {
+                    dataRow.RemoveFromHierarchy();
+                }
             }
             finally
             {
                 MainScene.SetReadyState(true);
-                Debug.Log("[MainScene] SpawnStaticPresetInHabitats completed, IsReady set to true");
             }
         }
 
@@ -1737,6 +2024,76 @@ namespace OceanViz3
         }
 
         /// <summary>
+        /// Number of species groups currently in the scene, dynamic and static.
+        /// </summary>
+        public int EntityGroupCount => dynamicEntitiesGroups.Count + staticEntitiesGroups.Count;
+
+        /// <summary>
+        /// Message for the confirmation shown before an action removes every species group.
+        /// </summary>
+        public string DescribeGroupRemoval(string action)
+        {
+            Debug.Assert(EntityGroupCount > 0, "[SimulationModeManager] Group removal needs at least one group to describe.");
+            string groupWord = "groups";
+            if (EntityGroupCount == 1)
+            {
+                groupWord = "group";
+            }
+            return action + " removes the " + EntityGroupCount + " species " + groupWord + " in the current scene. This cannot be undone.";
+        }
+
+        /// <summary>
+        /// Removes every entity group. Used when entering the Procedural Location, whose starter shell
+        /// contains no habitats, and when entering the Asset Browser. Callers driven by the UI confirm first.
+        /// </summary>
+        public void ClearAllEntityGroups()
+        {
+            DynamicEntitiesGroup[] dynamicGroups = dynamicEntitiesGroups.ToArray();
+            foreach (DynamicEntitiesGroup group in dynamicGroups)
+            {
+                if (group != null)
+                {
+                    group.DeleteGroup();
+                }
+            }
+            dynamicEntitiesGroups.Clear();
+
+            StaticEntitiesGroup[] staticGroups = staticEntitiesGroups.ToArray();
+            foreach (StaticEntitiesGroup group in staticGroups)
+            {
+                if (group != null)
+                {
+                    group.DeleteGroup();
+                }
+            }
+            staticEntitiesGroups.Clear();
+        }
+
+        public void ResetCameraForLocation()
+        {
+            Debug.Assert(cameraRig != null, "[SimulationModeManager] A camera rig is required to reset the location camera.");
+            SimulationModeCameraRig controller = cameraRig.GetComponent<SimulationModeCameraRig>();
+            Debug.Assert(controller != null, "[SimulationModeManager] The camera rig requires SimulationModeCameraRig.");
+            controller.ResetPositionAndRotation();
+        }
+
+        public void ResetCameraForLocation(Vector3 position)
+        {
+            Debug.Assert(cameraRig != null, "[SimulationModeManager] A camera rig is required to reset the location camera.");
+            SimulationModeCameraRig controller = cameraRig.GetComponent<SimulationModeCameraRig>();
+            Debug.Assert(controller != null, "[SimulationModeManager] The camera rig requires SimulationModeCameraRig.");
+            controller.ResetPositionAndRotation(position);
+        }
+
+        public void SetLocationDisplayValue(string displayValue)
+        {
+            Debug.Assert(locationsDropdownField != null, "[SimulationModeManager] The location dropdown is required.");
+            locationsDropdownField.UnregisterCallback(locationChangeCallback);
+            locationsDropdownField.SetValueWithoutNotify(displayValue);
+            locationsDropdownField.RegisterCallback(locationChangeCallback);
+        }
+
+        /// <summary>
         /// Enables or disables all turbidity sliders with visual feedback
         /// </summary>
         /// <param name="enabled">True to enable sliders, false to disable them</param>
@@ -1757,6 +2114,20 @@ namespace OceanViz3
                     slider.style.opacity = enabled ? 1.0f : 0.3f;
                 }
             }
+        }
+
+        /// <summary>Shows the loaded location's water current strength without changing it again.</summary>
+        public void ShowWaterCurrentStrength(float strength)
+        {
+            Debug.Assert(waterCurrentStrengthSlider != null, "[SimulationModeManager] Setup must run before showing water current strength.");
+            waterCurrentStrengthSlider.SetValueWithoutNotify(strength);
+        }
+
+        private void OnWaterCurrentStrengthSliderValueChanged(ChangeEvent<float> evt)
+        {
+            Debug.Assert(mainScene.currentLocationScript != null, "[SimulationModeManager] Water current strength needs a loaded location.");
+            float strength = Mathf.Clamp(evt.newValue, LocationScript.MinWaterCurrentStrength, LocationScript.MaxWaterCurrentStrength);
+            mainScene.currentLocationScript.SetWaterCurrentStrength(strength);
         }
 
         public void OnTurbiditySliderValueChanged(ChangeEvent<float> evt)
@@ -1783,6 +2154,13 @@ namespace OceanViz3
         
         public void SetViewCountAndUpdateGUIState(int viewCount)
         {
+            bool isValidViewCount = viewCount >= MainScene.MinViews && viewCount <= MainScene.MaxViews;
+            Debug.Assert(isValidViewCount, "[SimulationModeManager] View count must be " + MainScene.MinViews + "-" + MainScene.MaxViews + ", got " + viewCount + ".");
+            if (!isValidViewCount)
+            {
+                return;
+            }
+
             MainScene.SetReadyState(false);
             try
             {
@@ -1947,6 +2325,12 @@ namespace OceanViz3
         
         public void ActivateAutomaticCameraMode()
         {
+            if (mainScene.currentLocationScript == null || mainScene.currentLocationScript.dollyCart == null)
+            {
+                Debug.LogError("[SimulationModeManager] The current location has no automatic camera path.");
+                return;
+            }
+
             isAutomaticCameraModeActive = true;
             mainScene.mainCamera.transform.parent = mainScene.currentLocationScript.dollyCart.transform;
             mainScene.mainCamera.transform.localPosition = Vector3.zero;
@@ -1967,8 +2351,27 @@ namespace OceanViz3
             UnityEngine.Cursor.lockState = CursorLockMode.None;
         }
 
+        /// <summary>
+        /// Switches location the same way the location dropdown does: the procedural display name
+        /// enters the procedural starter location, any other name must be a loadable authored location
+        /// (callers such as SimulationAPI validate it first).
+        /// </summary>
         public void LoadLocationAndUpdateGUIState(string locationName)
         {
+            if (locationName == MainScene.ProceduralDisplayName)
+            {
+                mainScene.SwitchProceduralLocation();
+                return;
+            }
+
+            string locationError;
+            bool canLoad = mainScene.CanLoadAuthoredLocation(locationName, out locationError);
+            Debug.Assert(canLoad, "[SimulationModeManager] LoadLocationAndUpdateGUIState needs a validated location: " + locationError);
+            if (!canLoad)
+            {
+                return;
+            }
+
             if (cameraRig != null)
             {
                 var cameraRigController = cameraRig.GetComponent<SimulationModeCameraRig>();
@@ -1986,19 +2389,36 @@ namespace OceanViz3
             // Re-register the callback using the stored reference
             locationsDropdownField.RegisterCallback(locationChangeCallback);
             
-            mainScene.LoadLocation(locationName);
+            mainScene.SwitchLocation(locationName);
         }
 
         public override bool OnEscapePressed()
         {
+            if (confirmationDialog.TryCancel())
+            {
+                return true;
+            }
+
             if (sceneSetupFileDialogs.Close())
             {
+                return true;
+            }
+
+            if (terrainInspectionMode.IsActive)
+            {
+                ExitTerrainInspectionMode();
                 return true;
             }
 
             if (cameraRig != null && cameraRig.GetComponent<SimulationModeCameraRig>().isActive)
             {
                 DectivateSwimMode();
+                return true;
+            }
+
+            if (isAutomaticCameraModeActive)
+            {
+                DectivateAutomaticCameraMode();
                 return true;
             }
             return false;
@@ -2056,6 +2476,7 @@ namespace OceanViz3
 
         private void OnDestroy()
         {
+            ExitTerrainInspectionMode();
             Time.timeScale = 1.0f;
             MeshHabitatSetupSystem.AvailabilityChanged -= OnMeshHabitatAvailabilityChanged;
         }

@@ -6,15 +6,14 @@ using UnityEngine;
 /// </summary>
 public class FollowMainCameraHorizontal : MonoBehaviour
 {
-    private Camera mainCamera;
+    private Transform mainCamera;
     
     private void Start()
     {
-        mainCamera = Camera.main;
-        if (mainCamera == null)
-        {
-            Debug.LogError("No main camera found in the scene!");
-        }
+        // Found by tag, not Camera.main: Terrain Preview switches the main camera off while a new location builds.
+        GameObject mainCameraObject = GameObject.FindWithTag("MainCamera");
+        Debug.Assert(mainCameraObject != null, "FollowMainCameraHorizontal requires a camera tagged MainCamera.");
+        mainCamera = mainCameraObject.transform;
     }
     
     /// <summary>
@@ -23,17 +22,14 @@ public class FollowMainCameraHorizontal : MonoBehaviour
     /// </summary>
     private void Update()
     {
-        if (mainCamera != null)
-        {
-            // Copy only the X and Z positions from the active camera
-            Vector3 newPosition = new Vector3(
-                mainCamera.transform.position.x,
-                transform.position.y, // Keep the original Y position
-                mainCamera.transform.position.z
-            );
-            
-            // Apply the new position to this GameObject
-            transform.position = newPosition;
-        }
+        // Copy only the X and Z positions from the main camera
+        Vector3 newPosition = new Vector3(
+            mainCamera.position.x,
+            transform.position.y, // Keep the original Y position
+            mainCamera.position.z
+        );
+        
+        // Apply the new position to this GameObject
+        transform.position = newPosition;
     }
 }

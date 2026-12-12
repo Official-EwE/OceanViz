@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "identifier": "kolumbo-volcano-emodnet-2024",
+  "displayName": "Kolumbo Volcano, Aegean Sea",
+  "rows": 88,
+  "columns": 109,
+  "minimumEastMetres": -5037.946549993988,
+  "minimumNorthMetres": -4967.233535833336,
+  "eastSpacingMetres": 93.30221775700738,
+  "northSpacingMetres": 115.5923283966631,
+  "centerLongitude": 25.4776,
+  "centerLatitude": 36.5182,
+  "verticalDatum": "Lowest Astronomical Tide (LAT)",
+  "attribution": "EMODnet DTM 2024 (from the EMODnet Bathymetry WCS, no interpolation flags); EMODnet Geology / GTK.",
+  "substrateReferences": [
+    "Prepared by Zananiri I. & Zimianitis V. (2015), based on data from Perissoratis et al. (1995), IGME publications"
+  ],
+  "substrateDataset": "EMODnet Geology WFS seabed_substrate_250k",
+  "substrateAccessComments": [
+    "Data available upon request from GEO-SEAS platform. Original hard copy maps with Shepard (1954) classification"
+  ],
+  "sourceUrls": [
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=emodnet__mean",
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&format=application%2Fgml%2Bxml&subset=Lat(36.47219430455635,36.56420569544365)&subset=Long(25.420609812563566,25.534590187436432)",
+    "https://drive.emodnet-geology.eu/geoserver/gtk/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=gtk%3Aseabed_substrate_250k&bbox=25.42165147923023%2C36.47323597122302%2C25.533548520769767%2C36.56316402877698%2CEPSG%3A4326&srsName=EPSG%3A4326&outputFormat=application%2Fjson&maxFeatures=5000"
+  ],
+  "sourceResponseSha256": [
+    "a1e5424189420c6b0278c251516c1e88aab4c45077b22c80cbaf199cca251ff1",
+    "90d58e9996ba6f27f15e6c05402624d07fbd93de69c74ba221dbaf7fc36e3340",
+    "e56671ef057d815e5908eb3984120dc5554c36f01ba93e648a80314fd5932718"
+  ],
+  "retrievedUtc": "2026-12-01T19:58:10.019054+00:00",
+  "layout": "little-endian float32 elevation; uint8 substrate/interpolation; row-major south to north, west to east"
+}

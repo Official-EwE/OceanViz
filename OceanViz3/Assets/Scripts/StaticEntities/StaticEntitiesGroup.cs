@@ -22,7 +22,7 @@ using GLTFast;
 namespace OceanViz3
 {
 /// <summary>
-/// Represents a preset configuration for a dynamic entity, containing behavioral and visual parameters.
+/// Represents a preset configuration for a static entity, containing placement and visual parameters.
 /// </summary>
 [Serializable]
 public class StaticEntityPreset
@@ -30,14 +30,23 @@ public class StaticEntityPreset
     public string name;
     
     public int maxPopulation;
-    
+
+    /// <summary>Named mesh habitats the species may spawn on, for example WaterSurface. Optional for seabed species.</summary>
     public string[] habitats;
-    
+
+    /// <summary>Physical seabed requirements for terrain placement. Undefined (no depth range) for mesh-only species.</summary>
+    public StaticEntityPlacementRules placement;
+
+    public bool HasSeabedPlacement
+    {
+        get { return placement != null && placement.IsDefined; }
+    }
+
     // Added min/max scale properties
     public float minScale;
     public float maxScale;
     
-    // Added rigidity property for turbulence control
+    // 0 = full water current sway, 1 = no sway (sent to the shader through _WaterCurrentMeshBoundsY.z)
     public float rigidity;
     
     // Added waves motion strength property for shader
@@ -66,9 +75,9 @@ public struct StaticEntitiesGroupStruct
 public class StaticEntitiesGroup : IViewsSetupTarget
 {
     private const string StaticEntityShaderName = "Shader Graphs/StaticEntityShaderGraph";
-    private const string TurbulenceSpeedPropertyName = "_TurbulenceSpeed";
-    private const string TurbulenceScalePropertyName = "_TurbulenceScale";
+    private const string StaticEntityOpaqueShaderName = "Shader Graphs/StaticEntityOpaqueShaderGraph";
     private const string WaterCurrentMeshBoundsYPropertyName = "_WaterCurrentMeshBoundsY";
+    private const byte OpaqueAlphaThreshold = 250;
 
     public int StaticEntitiesGroupId;
     public string name;
@@ -104,21 +113,36 @@ public class StaticEntitiesGroup : IViewsSetupTarget
     private Entity staticEntityPrototype;
     private bool materialSupportsViewSizeMultipliers;
     private bool missingViewSizeSupportLogged;
-    private bool missingWaterCurrentShaderSupportLogged;
+    private bool baseColorHasTransparency;
+    private Shader staticAlphaClipShader;
+    private Shader staticOpaqueShader;
 
-    public GLTFast.GltfImport gltf { get; private set; }
+    // Kept alive so the imported meshes stay owned by their glTF imports.
+    private GLTFast.GltfImport[] meshVariantImports;
 
     private GameObject templateGameObject;
 
-    // Rename lodMeshes to meshes and make it public
+    /// <summary>
+    /// Mesh variants loaded from model1.glb, model2.glb, ... (plus optional LOD1/LOD2 meshes ordered
+    /// lodLevel * meshVariantCount + variantIndex). Each spawn site picks a variant from its site index.
+    /// </summary>
     public Mesh[] meshes;
-    private const int LOD_COUNT = 3; // LOD0, LOD1, LOD2
+    private int meshVariantCount;
+    private int meshLodCount = 1;
+    // Union of all variant bounds, so culling, hover and water-current sizing cover every variant.
+    private Bounds meshVariantBounds;
     private float meshLargestDimension = 0.0f;
     private float meshBoundsMinY = 0.0f;
     private float meshBoundsHeight = 1.0f;
 
-    // Optional override for habitats used when writing ECS buffer
+    // Optional override for mesh habitat names used when writing ECS buffer
     private string[] overrideHabitats;
+
+    /// <summary>
+    /// Asset Browser inspection places the species on any submerged seabed, so it stays visible
+    /// even where its placement rules find no habitat.
+    /// </summary>
+    public bool UsesAnySubmergedSeabed { get; set; }
 
     public string DisplayName
     {
@@ -217,42 +241,6 @@ public class StaticEntitiesGroup : IViewsSetupTarget
         material.SetVector(
             WaterCurrentMeshBoundsYPropertyName,
             new UnityEngine.Vector4(meshBoundsMinY, safeMeshHeight, rigidityInfluence, safeMeshLargestDimension));
-    }
-
-    /// <summary>
-    /// Applies the current location water motion settings to this group's static shader material.
-    /// Species-level motion strength still comes from static entity ECS material overrides.
-    /// </summary>
-    public void ApplyWaterCurrentShaderSettings(float noiseScale, float noiseSpeed)
-    {
-        Debug.Assert(material != null, "[StaticEntitiesGroup] Applying water current shader settings requires a valid material.");
-        Debug.Assert(noiseScale > 0.0f, "[StaticEntitiesGroup] Water current noise scale must be positive.");
-        Debug.Assert(noiseSpeed >= 0.0f, "[StaticEntitiesGroup] Water current noise speed cannot be negative.");
-        if (material == null)
-        {
-            return;
-        }
-
-        bool hasTurbulenceSpeed = material.HasProperty(TurbulenceSpeedPropertyName);
-        bool hasTurbulenceScale = material.HasProperty(TurbulenceScalePropertyName);
-        if (hasTurbulenceSpeed == false || hasTurbulenceScale == false)
-        {
-            if (missingWaterCurrentShaderSupportLogged == false)
-            {
-                missingWaterCurrentShaderSupportLogged = true;
-                Debug.LogError(
-                    "[StaticEntitiesGroup] StaticEntityShaderGraph is missing _TurbulenceSpeed or _TurbulenceScale. " +
-                    "Location water-current speed and scale cannot sync to static entity shader motion.");
-                Debug.Assert(false,
-                    "[StaticEntitiesGroup] StaticEntityShaderGraph must expose _TurbulenceSpeed and _TurbulenceScale for location water-current sync.");
-            }
-
-            return;
-        }
-
-        float shaderScale = 1.0f / Mathf.Max(0.0001f, noiseScale);
-        material.SetFloat(TurbulenceSpeedPropertyName, Mathf.Max(0.0f, noiseSpeed));
-        material.SetFloat(TurbulenceScalePropertyName, shaderScale);
     }
 
     private void NotifyViewsSetupChanged()
@@ -409,8 +397,8 @@ public class StaticEntitiesGroup : IViewsSetupTarget
     }
 
     /// <summary>
-    /// Loads assets and spawns the dynamic entity group.
-    /// Handles mesh, texture, and material loading, and creates boid schools.
+    /// Loads assets and spawns the static entity group.
+    /// Loads every mesh variant and the shared material, then creates the group entity.
     /// </summary>
     /// <returns>Task representing the async loading operation</returns>
     /// <exception cref="Exception">Thrown when required assets are missing or fail to load</exception>
@@ -444,30 +432,13 @@ public class StaticEntitiesGroup : IViewsSetupTarget
             }
         }
         
-        var presetFolderName = staticEntityPreset.name;
-        var gltfPath = Application.streamingAssetsPath + "/StaticEntities/" + presetFolderName + "/model1.glb";
-        if (!File.Exists(gltfPath))
+        string presetFolderName = staticEntityPreset.name;
+        if (!StaticEntityAssetFiles.TryResolve(presetFolderName, out StaticEntityAssetFiles assetFiles, out string assetError))
         {
-            Debug.LogError("model1.glb not found in " + presetFolderName);
-            throw new Exception("model1.glb not found in " + presetFolderName);
+            Debug.LogError($"[StaticEntitiesGroup] Cannot load static preset '{presetFolderName}': {assetError}");
+            throw new Exception($"Cannot load static preset '{presetFolderName}': {assetError}");
         }
 
-        var baseColorPath = Application.streamingAssetsPath + "/StaticEntities/" + presetFolderName + "/base_color.png";
-        if (!File.Exists(baseColorPath))
-        {
-            Debug.LogError("base_color.png not found in " + presetFolderName);
-            throw new Exception("base_color.png not found in " + presetFolderName);
-        }
-
-        var normalPath = Application.streamingAssetsPath + "/StaticEntities/" + presetFolderName + "/normal.png";
-        if (!File.Exists(normalPath))
-        {
-            Debug.LogError("normal.png not found in " + presetFolderName);
-            throw new Exception("normal.png not found in " + presetFolderName);
-        }
-        
-        var emissivePath = Application.streamingAssetsPath + "/StaticEntities/" + presetFolderName + "/emissive.png";
-        
         // Determine initial population based on the preset.
         int initialPopulation;
 
@@ -484,113 +455,73 @@ public class StaticEntitiesGroup : IViewsSetupTarget
             // Set initial population to 25% of maxPopulation.
             initialPopulation = Mathf.RoundToInt(this.staticEntityPreset.maxPopulation * 0.25f);
         }
-        
-        gltf = new GLTFast.GltfImport();
+
         var importSettings = new ImportSettings {
             AnimationMethod = AnimationMethod.Legacy,
             GenerateMipMaps = true
         };
-        
-        // Load all LOD meshes
-        var lodPaths = new string[LOD_COUNT];
-        lodPaths[0] = gltfPath;  // Base model (LOD0)
-        lodPaths[1] = Application.streamingAssetsPath + "/StaticEntities/" + presetFolderName + "/model_LOD1.glb";
-        lodPaths[2] = Application.streamingAssetsPath + "/StaticEntities/" + presetFolderName + "/model_LOD2.glb";
 
-        // Initialize meshes array
-        meshes = new Mesh[LOD_COUNT];
-
-        // Load LOD0 (base model)
-        var success = await gltf.Load(lodPaths[0], importSettings);
-        if (!success) {
-            Debug.LogError($"[StaticEntitiesGroup] Loading LOD0 glTF failed for {presetFolderName}!");
-            throw new Exception($"Loading LOD0 glTF failed for {presetFolderName}!");
-        }
-        meshes[0] = gltf.Meshes.FirstOrDefault();
-        if (meshes[0] == null)
+        // Load every mesh variant (model1.glb, model2.glb, ...) and any optional authored LODs (modelN_LOD1/2.glb).
+        // All variants and LODs share one material and RenderMeshArray, indexed by lod * variantCount + variantIndex.
+        meshVariantCount = assetFiles.ModelVariantPaths.Length;
+        meshLodCount = assetFiles.LodCount;
+        int totalMeshSlots = assetFiles.ModelLodPaths.Length;
+        var loadedImports = new List<GLTFast.GltfImport>(totalMeshSlots);
+        var loadedMeshesByPath = new Dictionary<string, Mesh>(StringComparer.OrdinalIgnoreCase);
+        meshes = new Mesh[totalMeshSlots];
+        for (int i = 0; i < totalMeshSlots; i++)
         {
-            Debug.LogError($"[StaticEntitiesGroup] Loaded glTF but no meshes were imported for {presetFolderName}!");
-            throw new Exception($"No meshes were imported for {presetFolderName}!");
-        }
-        
-        // Load LOD1 and LOD2
-        for (int i = 1; i < LOD_COUNT; i++)
-        {
-            if (File.Exists(lodPaths[i]))
+            string modelPath = assetFiles.ModelLodPaths[i];
+            if (loadedMeshesByPath.TryGetValue(modelPath, out Mesh cachedMesh))
             {
-                var lodGltf = new GLTFast.GltfImport();
-                success = await lodGltf.Load(lodPaths[i], importSettings);
-                if (success)
-                {
-                    meshes[i] = lodGltf.Meshes.FirstOrDefault();
-                    if (meshes[i] != null)
-                    {
-                        Debug.Log($"[StaticEntitiesGroup] Loaded LOD{i} for {presetFolderName}");
-                    }
-                    else
-                    {
-                        Debug.LogWarning($"[StaticEntitiesGroup] LOD{i} imported without meshes for {presetFolderName}, using LOD0 as fallback");
-                        meshes[i] = meshes[0];
-                    }
-                }
-                else
-                {
-                    Debug.LogWarning($"[StaticEntitiesGroup] Failed to load LOD{i} for {presetFolderName}, using LOD0 as fallback");
-                    meshes[i] = meshes[0];
-                }
+                meshes[i] = cachedMesh;
+                continue;
             }
-            else
+
+            var variantImport = new GLTFast.GltfImport();
+            bool success = await variantImport.Load(modelPath, importSettings);
+            if (!success)
             {
-                Debug.LogWarning($"[StaticEntitiesGroup] LOD{i} file not found for {presetFolderName}, using LOD0 as fallback");
-                meshes[i] = meshes[0];
+                Debug.LogError($"[StaticEntitiesGroup] Loading glTF failed: {modelPath}");
+                throw new Exception($"Loading glTF failed: {modelPath}");
             }
-        }
 
-        // After loading meshes
-        Debug.Log($"[StaticEntitiesGroup] Loaded {meshes.Length} LOD meshes for {presetFolderName}:");
-        for (int i = 0; i < meshes.Length; i++) {
-            Debug.Log($"[StaticEntitiesGroup] LOD{i}: {(meshes[i] != null ? "Loaded" : "NULL")}");
-        }
+            Mesh variantMesh = variantImport.Meshes.FirstOrDefault();
+            if (variantMesh == null)
+            {
+                Debug.LogError($"[StaticEntitiesGroup] glTF imported without meshes: {modelPath}");
+                throw new Exception($"glTF imported without meshes: {modelPath}");
+            }
 
-        // Calculate mesh largest dimension (LOD0 only)
-        UnityEngine.Vector3[] vertices = meshes[0].vertices;
-        float meshXMin = float.MaxValue;
-        float meshYMin = float.MaxValue;
-        float meshZMin = float.MaxValue;
-        float meshXMax = float.MinValue;
-        float meshYMax = float.MinValue;
-        float meshZMax = float.MinValue;
-        foreach (UnityEngine.Vector3 vertex in vertices)
+            loadedImports.Add(variantImport);
+            loadedMeshesByPath[modelPath] = variantMesh;
+            meshes[i] = variantMesh;
+        }
+        meshVariantImports = loadedImports.ToArray();
+
+        meshVariantBounds = meshes[0].bounds;
+        for (int i = 1; i < meshVariantCount; i++)
         {
-            if (vertex.x < meshXMin) meshXMin = vertex.x;
-            if (vertex.x > meshXMax) meshXMax = vertex.x;
-            if (vertex.y < meshYMin) meshYMin = vertex.y;
-            if (vertex.y > meshYMax) meshYMax = vertex.y;
-            if (vertex.z < meshZMin) meshZMin = vertex.z;
-            if (vertex.z > meshZMax) meshZMax = vertex.z;
+            meshVariantBounds.Encapsulate(meshes[i].bounds);
         }
 
-        float dx = meshXMax - meshXMin;
-        float dy = meshYMax - meshYMin;
-        float dz = meshZMax - meshZMin;
-        meshBoundsMinY = meshYMin;
-        meshBoundsHeight = dy;
+        UnityEngine.Vector3 boundsSize = meshVariantBounds.size;
+        meshBoundsMinY = meshVariantBounds.min.y;
+        meshBoundsHeight = boundsSize.y;
         Debug.Assert(meshBoundsHeight > 0.0f, "[StaticEntitiesGroup] Static mesh height must be positive.");
-        meshLargestDimension = dx;
-        if (dy > meshLargestDimension) meshLargestDimension = dy;
-        if (dz > meshLargestDimension) meshLargestDimension = dz;
-        Debug.Log($"[StaticEntitiesGroup] {presetFolderName} largest mesh dimension: {meshLargestDimension}");
-        Debug.Log($"[StaticEntitiesGroup] {presetFolderName} water current mesh bounds: minY={meshBoundsMinY}, height={meshBoundsHeight}, largestDimension={meshLargestDimension}");
+        meshLargestDimension = Mathf.Max(boundsSize.x, Mathf.Max(boundsSize.y, boundsSize.z));
+        Debug.Log($"[StaticEntitiesGroup] {presetFolderName}: loaded {meshVariantCount} mesh variant(s) x {meshLodCount} LOD(s); combined bounds minY={meshBoundsMinY}, height={meshBoundsHeight}, largestDimension={meshLargestDimension}");
 
         try {
-            byte[] fileData = File.ReadAllBytes(baseColorPath);
+            byte[] fileData = File.ReadAllBytes(assetFiles.BaseColorPath);
             Texture2D baseColorTexture = new Texture2D(2, 2);
             if (!baseColorTexture.LoadImage(fileData))
             {
                 throw new Exception("Base color texture failed to load");
             }
+            baseColorHasTransparency = TextureHasTransparency(baseColorTexture);
 
-            fileData = File.ReadAllBytes(normalPath);
+            fileData = File.ReadAllBytes(assetFiles.NormalPath);
             Texture2D loadedNormalTexture = new Texture2D(2, 2);
             if (!loadedNormalTexture.LoadImage(fileData))
             {
@@ -599,32 +530,37 @@ public class StaticEntitiesGroup : IViewsSetupTarget
             Texture2D normalTexture = new Texture2D(loadedNormalTexture.width, loadedNormalTexture.height, loadedNormalTexture.format, true, true);
             Graphics.CopyTexture(loadedNormalTexture, normalTexture);
 
-            Texture2D emissionTexture = null;
-            if (File.Exists(emissivePath))
-            {
-                emissionTexture = LoadTextureOnMainThread(emissivePath);
-                if (emissionTexture == null)
-                {
-                    throw new Exception($"Failed to load emissive texture at {emissivePath}");
-                }
-            }
-
-            // Create material
-            Shader staticEntityShader = Shader.Find(StaticEntityShaderName);
-            Debug.Assert(staticEntityShader != null,
+            // Create material. Solid textures with full visibility use the opaque shader (enabling Early-Z
+            // and skipping cutout fragment work in depth/normals prepasses); cutout or view-thinned groups use alpha clip.
+            staticAlphaClipShader = Shader.Find(StaticEntityShaderName);
+            Debug.Assert(staticAlphaClipShader != null,
                 "[StaticEntitiesGroup] Could not find shader '" + StaticEntityShaderName + "'.");
-            if (staticEntityShader == null)
+            if (staticAlphaClipShader == null)
             {
                 throw new InvalidOperationException(
                     "Could not find shader '" + StaticEntityShaderName + "'.");
             }
 
-            material = new Material(staticEntityShader);
+            staticOpaqueShader = Shader.Find(StaticEntityOpaqueShaderName);
+            Debug.Assert(staticOpaqueShader != null,
+                "[StaticEntitiesGroup] Could not find shader '" + StaticEntityOpaqueShaderName + "'.");
+
+            Shader initialShader = ResolveActiveShader();
+            material = new Material(initialShader);
             material.SetTexture("_BaseColor", baseColorTexture);
             material.SetTexture("_Normal", normalTexture);
-            if (emissionTexture != null)
+            // Optional maps. When missing, the shader defaults keep the material non-metallic, fully rough and unlit.
+            if (assetFiles.MetallicPath != null)
             {
-                material.SetTexture("_Emission", emissionTexture);
+                material.SetTexture("_Metallic", LoadTexture(assetFiles.MetallicPath, true));
+            }
+            if (assetFiles.RoughnessPath != null)
+            {
+                material.SetTexture("_Roughness", LoadTexture(assetFiles.RoughnessPath, true));
+            }
+            if (assetFiles.EmissionPath != null)
+            {
+                material.SetTexture("_Emission", LoadTexture(assetFiles.EmissionPath, false));
             }
             ConfigureStaticMaterialDefaults();
             ApplyWaterCurrentMeshBoundsToMaterial();
@@ -652,12 +588,12 @@ public class StaticEntitiesGroup : IViewsSetupTarget
         // Add shared component with unique group ID
         entityManager.SetSharedComponentManaged(staticEntityPrototype, new StaticEntityShared { StaticEntitiesGroupId = this.StaticEntitiesGroupId });
         
-        // Set up rendering with LOD support
+        // Set up rendering. Every mesh variant lives in one RenderMeshArray; spawned entities pick their
+        // variant through MaterialMeshInfo in StaticEntitySpawnSystem.
         var renderMeshDescription = new RenderMeshDescription(
             shadowCastingMode: ShadowCastingMode.Off,
             receiveShadows: false);
 
-        // Update the RenderMeshArray creation to use meshes
         var renderMeshArray = new RenderMeshArray(
             new Material[] { material },
             meshes
@@ -670,6 +606,8 @@ public class StaticEntitiesGroup : IViewsSetupTarget
             renderMeshArray,
             MaterialMeshInfo.FromRenderMeshArrayIndices(0, 0)  // Use FromRenderMeshArrayIndices to get correct negative indices
         );
+        // AddComponents sizes the render bounds from the first mesh only; use the union so culling covers every variant.
+        entityManager.SetComponentData(staticEntityPrototype, new RenderBounds { Value = meshVariantBounds.ToAABB() });
         entityManager.AddComponentData(staticEntityPrototype, new StaticEntityHoverMember
         {
             GroupEntity = Entity.Null
@@ -678,11 +616,15 @@ public class StaticEntitiesGroup : IViewsSetupTarget
         {
             entityManager.AddComponentData(staticEntityPrototype, new StaticEntitySpawnSiteIndex { Value = -1 });
         }
-
-        entityManager.SetComponentData(staticEntityPrototype, new TurbulenceStrengthOverride
+        if (meshLodCount > 1 && !entityManager.HasComponent<StaticEntityLODComponent>(staticEntityPrototype))
         {
-            Value = 1.0f - staticEntityPreset.rigidity
-        });
+            entityManager.AddComponentData(staticEntityPrototype, new StaticEntityLODComponent
+            {
+                MeshVariantIndex = 0,
+                CurrentLOD = 0
+            });
+        }
+
         entityManager.SetComponentData(staticEntityPrototype, new WavesMotionStrengthOverride
         {
             Value = staticEntityPreset.wavesMotionStrength
@@ -697,24 +639,6 @@ public class StaticEntitiesGroup : IViewsSetupTarget
             UpdateStaticEntitiesGroupViewportVisibility(staticEntitiesGroupStruct.StaticEntitiesGroupEntity);
         }
 
-        // Set NumberOfLODs based on actual unique mesh count AFTER creating boid schools
-        foreach (StaticEntitiesGroupStruct staticEntitiesGroupStruct in staticEntitiesGroupStructs)
-        {
-            // Count unique meshes (don't count LOD0 duplicates used as fallbacks)
-            int uniqueLODCount = 1; // Start with 1 for LOD0
-            for (int i = 1; i < meshes.Length; i++)
-            {
-                if (meshes[i] != null && meshes[i] != meshes[0])
-                {
-                    uniqueLODCount++;
-                }
-            }
-
-            var staticEntitiesGroup = entityManager.GetComponentData<StaticEntitiesGroupComponent>(staticEntitiesGroupStruct.StaticEntitiesGroupEntity);
-            staticEntitiesGroup.NumberOfLODs = uniqueLODCount;
-            entityManager.SetComponentData(staticEntitiesGroupStruct.StaticEntitiesGroupEntity, staticEntitiesGroup);
-        }
-        
         // Set the slider value to the initial population
         if (populationSlider != null)
         {
@@ -799,7 +723,7 @@ public class StaticEntitiesGroup : IViewsSetupTarget
 
     private EntityHoverGroup CreateHoverGroupData()
     {
-        Bounds hoverBounds = meshes[0].bounds;
+        Bounds hoverBounds = meshVariantBounds;
         return new EntityHoverGroup
         {
             GroupId = StaticEntitiesGroupId,
@@ -835,12 +759,12 @@ public class StaticEntitiesGroup : IViewsSetupTarget
             StaticEntityPrototype = staticEntityPrototype,
             Count = 0,
             GeneratedCount = 0,
-            StreamingScanIndex = 0,
             StreamingScanCameraPosition = float3.zero,
             StreamingRefreshRequested = false,
             ShaderUpdateScanIndex = 0,
             DestroyRequested = false,
             RequestedCount = population,
+            SiteCountScale = 1.0f, // Set by StaticEntityDataSetupSystem with the placement map
             PopulationReductionInProgress = false,
             ViewsCount = viewsCount,
             ViewVisibilityPercentages = new float4(
@@ -850,7 +774,9 @@ public class StaticEntitiesGroup : IViewsSetupTarget
                 viewVisibilityPercentageArray[3] / 100f),
             
             ShaderUpdateRequested = true,
-            NumberOfLODs = -1, // Will be set after prototype is fully configured
+            MeshVariantCount = meshVariantCount,
+            MeshLODCount = meshLodCount,
+            LastEffectiveCullingDistance = 0.0f,
             
             // Mesh habitat settings
             UseMeshHabitats = useMeshHabitats,
@@ -865,14 +791,69 @@ public class StaticEntitiesGroup : IViewsSetupTarget
         };
     }
 
-    private Texture2D LoadTextureOnMainThread(string path, bool linear = false)
+    private static bool TextureHasTransparency(Texture2D texture)
+    {
+        Debug.Assert(texture != null, "[StaticEntitiesGroup] Base color texture is required for transparency inspection.");
+        Color32[] pixels = texture.GetPixels32();
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            if (pixels[i].a < OpaqueAlphaThreshold)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private bool AllActiveViewsFullyVisible()
+    {
+        int activeViews = Mathf.Clamp(viewsCount, 1, viewVisibilityPercentageArray.Length);
+        for (int i = 0; i < activeViews; i++)
+        {
+            if (viewVisibilityPercentageArray[i] < 100)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Shader ResolveActiveShader()
+    {
+        if (!baseColorHasTransparency && AllActiveViewsFullyVisible() && staticOpaqueShader != null)
+        {
+            return staticOpaqueShader;
+        }
+        return staticAlphaClipShader;
+    }
+
+    private void UpdateMaterialShaderForVisibility()
+    {
+        if (material == null || staticAlphaClipShader == null)
+        {
+            return;
+        }
+
+        Shader desiredShader = ResolveActiveShader();
+        if (desiredShader != null && material.shader != desiredShader)
+        {
+            material.shader = desiredShader;
+            ConfigureStaticMaterialDefaults();
+            ApplyWaterCurrentMeshBoundsToMaterial();
+            ApplyViewSizeMultipliersToMaterial();
+        }
+    }
+
+    /// <summary>
+    /// Loads an optional PNG map. Data maps (metallic, roughness) are linear; colour maps (emission) are sRGB.
+    /// </summary>
+    private static Texture2D LoadTexture(string path, bool linear)
     {
         byte[] fileData = File.ReadAllBytes(path);
         Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
         if (!texture.LoadImage(fileData))
         {
-            Debug.LogError($"Failed to load texture from path: {path}");
-            return null;
+            throw new Exception($"Failed to load texture: {path}");
         }
         return texture;
     }
@@ -924,6 +905,7 @@ public class StaticEntitiesGroup : IViewsSetupTarget
         }
 
         ApplyViewSizeMultipliersToMaterial();
+        UpdateMaterialShaderForVisibility();
         NotifyViewsSetupChanged();
     }
 
@@ -939,6 +921,7 @@ public class StaticEntitiesGroup : IViewsSetupTarget
         float clamped = Mathf.Clamp(value, 0.5f, 2.0f);
         viewSizeMultiplierArray[viewIndex] = clamped;
         ApplyViewSizeMultipliersToMaterial();
+        UpdateMaterialShaderForVisibility();
         UpdateHoverGroupViewScale();
         NotifyViewsSetupChanged();
     }
@@ -1016,6 +999,7 @@ public class StaticEntitiesGroup : IViewsSetupTarget
         }
 
         ApplyViewSizeMultipliersToMaterial();
+        UpdateMaterialShaderForVisibility();
         UpdateHoverGroupViewScale();
         NotifyViewsSetupChanged();
     }
@@ -1099,7 +1083,7 @@ public class StaticEntitiesGroup : IViewsSetupTarget
 
             StaticEntitiesGroupComponent group =
                 entityManager.GetComponentData<StaticEntitiesGroupComponent>(groupEntity);
-            if (group.GeneratedCount != group.RequestedCount || group.StreamingRefreshRequested)
+            if (group.GeneratedCount != group.TargetSiteCount || group.StreamingRefreshRequested)
             {
                 return false;
             }

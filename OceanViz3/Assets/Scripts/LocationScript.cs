@@ -10,20 +10,21 @@ using UnityEngine.Serialization;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// Represents a location preset with values like turbidity color settings
+/// A location's entry from StreamingAssets/Locations/{name}/location_properties.json.
 /// </summary>
 [Serializable]
 public struct LocationPreset
 {
     public string name;
-    public int wind_turbine_pylon_amount;
 }
 
 /// <summary>
-/// Represents a flora habitat preset for a location with associated splatmap texture. The splatmap is used to place the flora on the terrain.
+/// Optional authored mask limiting where static species may spawn on a location's terrain. Its green channel
+/// is the allowed weight; all masks of a location are combined by maximum. The name only labels the mask.
+/// Species placement rules (depth, slope, seabed material) decide what grows inside the allowed area.
 /// </summary>
 [Serializable]
-public struct FloraHabitatPreset
+public struct TerrainPlacementMask
 {
     public string name;
     public Texture2D splatmap;
@@ -32,27 +33,62 @@ public struct FloraHabitatPreset
 /// <summary>
 /// Manages location-specific settings and behaviors including terrain, turbidity effects, and habitat management.
 /// This script handles the initialization and updates of post-processing effects for water turbidity visualization,
-/// including depth-aware bloom weighting controls. The fullscreen materials are cloned from the configured renderer
+/// including depth-aware bloom weighting controls. The location also owns how fast daylight fades in its water: the
+/// water colour, Unity's fog colour and the sun lights (DepthAttenuatedLight) all dim by the same Beer-Lambert
+/// transmittance as the camera goes deeper, so the water never stays bright around a dark seabed.
+/// Terrain Preview pauses this depth lighting (PauseDepthLighting) while it lights the terrain with its own stage.
+/// The fullscreen materials are cloned from the configured renderer
 /// data features so each loaded location can safely override effect parameters at runtime.
 /// </summary>
 public class LocationScript : MonoBehaviour
 {
+	private const float BloomStrengthMultiplier = 1.25f;
+    public const float MinWaterCurrentStrength = 0.0f;
+    public const float MaxWaterCurrentStrength = 2.0f;
+    /// <summary>Starting strength for locations that don't set their own: 60% of the original calibration.</summary>
+    public const float DefaultWaterCurrentStrength = 0.6f;
+    /// <summary>
+    /// The typical peak current, in m/s, that strength 1 (the calibrated full strength) stands for. Procedural locations
+    /// set their strength from their current speed with it; authored locations keep their artistic value.
+    /// </summary>
+    public const float FullStrengthCurrentSpeed = 0.75f;
+
+    /// <summary>Water current strength for a typical peak current speed in m/s, clamped to the strength range.</summary>
+    public static float StrengthFromCurrentSpeed(float speedMetresPerSecond)
+    {
+        Debug.Assert(speedMetresPerSecond >= 0.0f && !float.IsNaN(speedMetresPerSecond), "A current speed must be zero or positive.");
+        return Mathf.Clamp(speedMetresPerSecond / FullStrengthCurrentSpeed, MinWaterCurrentStrength, MaxWaterCurrentStrength);
+    }
+
     /// <summary>
     /// Indicates whether the LocationScript has completed initialization and is ready for use
     /// </summary>
     public static bool IsReady { get; private set; }
 
+    /// <summary>
+    /// Readiness for this exact location instance. MainScene uses this during transitions so an
+    /// older loaded location cannot satisfy the next location's readiness wait.
+    /// </summary>
+    public bool InstanceIsReady { get; private set; }
+
+    public bool IsProcedural { get; private set; }
+    private ProceduralBoidHabitats proceduralBoidHabitats;
+    public string RuntimeLocationId { get; private set; }
+
     public Terrain terrain;
+    /// <summary>Procedural locations only: the detailed terrain tiles static species grow on, see GetStaticPlacementTerrains.</summary>
+    private Terrain[,] proceduralStaticPlacementTerrains;
     [HideInInspector] public LocationPreset locationPreset;
     private LocationPreset currentLocationPreset;
     public GameObject dollyCart;
-    public List<FloraHabitatPreset> habitatPresets = new List<FloraHabitatPreset>();
+    [FormerlySerializedAs("habitatPresets")]
+    public List<TerrainPlacementMask> placementMasks = new List<TerrainPlacementMask>();
     
     private int viewsCount = 1;
     /// <summary>
-    /// Default initial turbidity used when incoming value equals the old default (0.5) or is unavailable
+    /// Turbidity each view starts with when the application launches.
     /// </summary>
-    private const float DefaultInitialTurbidity = 0.25f;
+    public const float DefaultTurbidity = 0.25f;
     /// <summary>
     /// Current Universal Render Pipeline (URP) asset configuration used by the location.
     /// </summary>
@@ -63,6 +99,66 @@ public class LocationScript : MonoBehaviour
     public ScriptableRendererData pipelineRendererData;
     private bool materialsInitialized = false;
     private MainScene mainScene;
+    // The location's authored fog colour (the water colour near the surface), captured once before Update darkens it.
+    private Color surfaceFogColor;
+    // The location's authored ambient and reflection light (daylight from the sky), captured with the fog colour.
+    // Update fades them with depth like the sun lights; reflection probes keep their authored intensity here.
+    private UnityEngine.Rendering.SphericalHarmonicsL2 surfaceAmbientProbe;
+    private float surfaceReflectionIntensity;
+    private readonly List<ReflectionProbe> reflectionProbes = new List<ReflectionProbe>();
+    private readonly List<float> surfaceReflectionProbeIntensities = new List<float>();
+    /// <summary>
+    /// Diffuse attenuation coefficient of very clear ocean water for blue-green light, per metre: light halves about
+    /// every 35 m. Typical clear open sea is about 0.04 and coastal or murky water 0.1 to 0.3, but with no exposure
+    /// adaptation those values turn the whole view black from about 60 m.
+    /// </summary>
+    public const float ClearOceanLightAttenuationPerMetre = 0.02f;
+    [Tooltip("How fast daylight fades with depth in this location's water, per metre (Beer-Lambert). 0.02 is very clear ocean water (light halves about every 35 m); 0.04 is typical clear sea, 0.1 to 0.3 coastal or murky water.")]
+    [Min(0.0f)] public float lightAttenuationPerMetre = ClearOceanLightAttenuationPerMetre;
+
+    /// <summary>
+    /// Fraction of the surface daylight that reaches the given world height in this location's water (sea level is
+    /// y = 0), following the Beer-Lambert law: exp(-K * depth).
+    /// </summary>
+    public float LightTransmittance(float worldY)
+    {
+        float depth = Mathf.Max(0.0f, -worldY);
+        return Mathf.Exp(-lightAttenuationPerMetre * depth);
+    }
+
+    // The location's sun lights, for the daylight published to transparent effects (debris particles).
+    private readonly List<DepthAttenuatedLight> daylights = new List<DepthAttenuatedLight>();
+    private bool depthLightingPaused;
+    private static readonly Vector3[] AmbientSampleDirections = { Vector3.up, Vector3.down };
+    private readonly Color[] ambientSamples = new Color[2];
+
+    public void RegisterDaylight(DepthAttenuatedLight daylight)
+    {
+        Debug.Assert(daylight != null && !daylights.Contains(daylight), "A daylight registers with its location once.");
+        daylights.Add(daylight);
+    }
+
+    public void UnregisterDaylight(DepthAttenuatedLight daylight)
+    {
+        bool removed = daylights.Remove(daylight);
+        Debug.Assert(removed, "Only a registered daylight can unregister.");
+    }
+
+    /// <summary>
+    /// Daylight at a world height in linear RGB: the registered sun lights plus the location's authored ambient light
+    /// (average of up and down), all faded by the light transmittance. Small particles scatter it in all directions.
+    /// </summary>
+    private Color DaylightAt(float worldY)
+    {
+        Color surfaceDaylight = Color.black;
+        foreach (DepthAttenuatedLight daylight in daylights)
+        {
+            surfaceDaylight += daylight.SurfaceRadiance;
+        }
+        surfaceAmbientProbe.Evaluate(AmbientSampleDirections, ambientSamples);
+        surfaceDaylight += (ambientSamples[0] + ambientSamples[1]) * 0.5f;
+        return surfaceDaylight * LightTransmittance(worldY);
+    }
     
     // GUI
     public VisualElement turbidityRow;
@@ -127,12 +223,20 @@ public class LocationScript : MonoBehaviour
 
     [Header("Water Current")]
     public bool waterCurrentEnabled = true;
+    /// <summary>
+    /// This location's starting water current strength. It scales fish drift and plant sway together:
+    /// 1 is the full calibrated strength set by the two strength multipliers below. Users can change it
+    /// in Simulation Mode (Water Current slider), scene setups save it, and loading the location resets it.
+    /// </summary>
+    [Range(MinWaterCurrentStrength, MaxWaterCurrentStrength)] public float waterCurrentStrength = DefaultWaterCurrentStrength;
     [Min(2)] public int waterCurrentNoiseTextureSize = 512;
     [Min(0.0001f)] public float waterCurrentNoiseTextureFeatureScale = 50.0f;
     [Min(0.0001f)] public float waterCurrentNoiseScale = 400.0f;
     [Min(0.0f)] public float waterCurrentNoiseSpeed = 0.02f;
+    /// <summary>Fish drift at Water Current Strength 1, relative to each species' own swim speed.</summary>
     [FormerlySerializedAs("waterCurrentStrengthMultiplier")]
     [Min(0.0f)] public float waterCurrentBoidStrengthMultiplier = 5.0f;
+    /// <summary>Plant sway at Water Current Strength 1.</summary>
     [Min(0.0f)] public float waterCurrentStaticShaderStrengthMultiplier = 4.0f;
     [Min(0.0f)] public float waterCurrentStaticLongPlantDamping = 0.02f;
     [Min(0.0001f)] public float waterCurrentSecondaryNoiseScale = 1.0f;
@@ -161,6 +265,7 @@ public class LocationScript : MonoBehaviour
     private float lastDepthBloomExponent;
     private bool waterCurrentSettingsInitialized = false;
     private bool lastWaterCurrentEnabled;
+    private float lastWaterCurrentStrength;
     private int lastWaterCurrentNoiseTextureSize;
     private float lastWaterCurrentNoiseTextureFeatureScale;
     private float lastWaterCurrentNoiseScale;
@@ -184,12 +289,14 @@ public class LocationScript : MonoBehaviour
     void Start()
     {
         IsReady = false;
+        InstanceIsReady = false;
         Debug.Assert(terrain != null, "LocationScript requires a Terrain reference");
         Debug.Assert(_pipelineAssetCurrent != null, "LocationScript requires a URP asset reference");
         Debug.Assert(pipelineRendererData != null, "LocationScript requires a ScriptableRendererData reference");
         
         SceneManager.SetActiveScene(gameObject.scene);
-        
+        CaptureSurfaceLighting();
+
         //// Terrain
         // Set terrain detail scattering mode
         terrain.terrainData.SetDetailScatterMode(DetailScatterMode.CoverageMode);
@@ -269,6 +376,7 @@ public class LocationScript : MonoBehaviour
     public void Setup(VisualElement turbidityRow, LocationPreset locationPreset, List<float> turbidityPerView, int viewsCount, MainScene mainScene)
     {
         IsReady = false;
+        InstanceIsReady = false;
         this.locationPreset = locationPreset;
         this.currentLocationPreset = locationPreset;
         this.viewsCount = viewsCount;
@@ -293,30 +401,80 @@ public class LocationScript : MonoBehaviour
                 if (slider != null) slider.style.display = DisplayStyle.None;
             }
             
-            // Set initial turbidity value
-            float initialTurbidity = DefaultInitialTurbidity;
-            if (turbidityPerView != null)
-            {
-                if (i < turbidityPerView.Count)
-                {
-                    initialTurbidity = turbidityPerView[i];
-                }
-            }
-            if (Mathf.Approximately(initialTurbidity, 0.5f))
-            {
-                initialTurbidity = DefaultInitialTurbidity;
-            }
-            SetTurbidityForView(i, initialTurbidity);
+            // Keep the turbidity the user already chose for this view
+            Debug.Assert(turbidityPerView != null && i < turbidityPerView.Count, "LocationScript.Setup requires a turbidity value for every view.");
+            SetTurbidityForView(i, turbidityPerView[i]);
         }
         
+        ShowWaterCurrentStrengthInGui();
+
         if (materialsInitialized)
         {
             ApplyWaterCurrentSettingsIfChanged();
             ApplyTurbidityColorsIfAvailable();
             UpdateTurbidity();
             IsReady = true;
+            InstanceIsReady = true;
             Debug.Log("LocationScript is now ready");
         }
+    }
+
+    /// <summary>
+    /// Assigns runtime-generated location references before Unity invokes Start.
+    /// </summary>
+    public void ConfigureProceduralLocation(
+        Terrain generatedTerrain,
+        Terrain[,] staticPlacementTerrains,
+        UniversalRenderPipelineAsset pipelineAsset,
+        ScriptableRendererData rendererData,
+        TurbidityPalette palette,
+        string runtimeLocationId)
+    {
+        Debug.Assert(generatedTerrain != null, "A generated Terrain is required.");
+        Debug.Assert(pipelineAsset != null, "A procedural location URP asset is required.");
+        Debug.Assert(rendererData != null, "Procedural location renderer data is required.");
+        Debug.Assert(palette != null, "A procedural location turbidity palette is required.");
+        Debug.Assert(!string.IsNullOrEmpty(runtimeLocationId), "A procedural location runtime identity is required.");
+
+        terrain = generatedTerrain;
+        SetProceduralStaticPlacementTerrains(staticPlacementTerrains);
+        _pipelineAssetCurrent = pipelineAsset;
+        pipelineRendererData = rendererData;
+        colorAtTurbidityValueMinusOne = palette.colorAtMinusOne;
+        colorAtTurbidityValueZero = palette.colorAtZero;
+        colorAtTurbidityValueOne = palette.colorAtOne;
+        IsProcedural = true;
+        RuntimeLocationId = runtimeLocationId;
+        placementMasks.Clear();
+    }
+
+    /// <summary>Assigns the generated fish habitats, which explain habitats this location cannot offer.</summary>
+    public void SetProceduralBoidHabitats(ProceduralBoidHabitats boidHabitats)
+    {
+        Debug.Assert(IsProcedural, "Only a procedural location has generated fish habitats.");
+        Debug.Assert(boidHabitats != null, "Generated fish habitats are required.");
+        proceduralBoidHabitats = boidHabitats;
+    }
+
+    /// <summary>Replaces the runtime terrain and palette after a procedural regeneration.</summary>
+    public void ReplaceProceduralTerrain(
+        Terrain generatedTerrain,
+        Terrain[,] staticPlacementTerrains,
+        TurbidityPalette palette,
+        string runtimeLocationId)
+    {
+        Debug.Assert(IsProcedural, "Only a procedural location can replace its terrain.");
+        Debug.Assert(generatedTerrain != null && palette != null, "Replacement terrain and palette are required.");
+        Debug.Assert(!string.IsNullOrEmpty(runtimeLocationId), "A new runtime location identity is required.");
+        terrain = generatedTerrain;
+        SetProceduralStaticPlacementTerrains(staticPlacementTerrains);
+        terrain.terrainData.SetDetailScatterMode(DetailScatterMode.CoverageMode);
+        colorAtTurbidityValueMinusOne = palette.colorAtMinusOne;
+        colorAtTurbidityValueZero = palette.colorAtZero;
+        colorAtTurbidityValueOne = palette.colorAtOne;
+        RuntimeLocationId = runtimeLocationId;
+        ApplyTurbidityColorsIfAvailable();
+        UpdateTurbidity();
     }
 
     // Removed Update() turbidity color adjustments
@@ -332,10 +490,10 @@ public class LocationScript : MonoBehaviour
             return;
         }
 
-        float cameraY = mainScene.mainCamera.transform.position.y;
-        float t = Mathf.InverseLerp(-10f, -180f, cameraY);
-        float lightAmount = Mathf.Lerp(1.0f, 0.22f, t);
-        turbidityMaterial.SetFloat("_LightAmount", lightAmount);
+        if (!depthLightingPaused)
+        {
+            ApplyDepthLighting();
+        }
 
         if (HaveBloomSettingsChanged())
         {
@@ -343,6 +501,85 @@ public class LocationScript : MonoBehaviour
         }
 
         ApplyWaterCurrentSettingsIfChanged();
+    }
+
+    /// <summary>
+    /// Stops the per-frame depth lighting (water colour, fog colour, ambient and reflected light, the daylight and haze
+    /// published to transparent effects) so Terrain Preview can set its own ambient light. Resume reapplies it at once.
+    /// </summary>
+    public void PauseDepthLighting()
+    {
+        Debug.Assert(!depthLightingPaused, "Depth lighting is already paused.");
+        depthLightingPaused = true;
+    }
+
+    public void ResumeDepthLighting()
+    {
+        Debug.Assert(depthLightingPaused, "Depth lighting is not paused.");
+        depthLightingPaused = false;
+        if (turbidityMaterial != null && mainScene != null && mainScene.mainCamera != null)
+        {
+            ApplyDepthLighting();
+        }
+    }
+
+    private void ApplyDepthLighting()
+    {
+        // The water colour is daylight scattered by the water, so it darkens with depth exactly like the sun lights.
+        // Unity's fog is the same water colour on distant geometry and on transparent effects, so it darkens by the
+        // same amount; otherwise deep scenes show far terrain as a bright outline that the bloom turns into a band.
+        float lightAmount = LightTransmittance(mainScene.mainCamera.transform.position.y);
+        turbidityMaterial.SetFloat("_LightAmount", lightAmount);
+        Color dimmedFogColor = surfaceFogColor * lightAmount;
+        dimmedFogColor.a = surfaceFogColor.a;
+        RenderSettings.fogColor = dimmedFogColor;
+        // The sky's ambient and reflected light fade the same way, so every location darkens alike with depth however
+        // it splits its daylight between sun lights (DepthAttenuatedLight) and ambient light (Pelagic has no sun).
+        RenderSettings.ambientProbe = surfaceAmbientProbe * (lightAmount / AmbientProbeReadScale());
+        RenderSettings.reflectionIntensity = surfaceReflectionIntensity * lightAmount;
+        for (int i = 0; i < reflectionProbes.Count; i++)
+        {
+            reflectionProbes[i].intensity = surfaceReflectionProbeIntensities[i] * lightAmount;
+        }
+
+        // Transparent effects drawn after the Turbidity pass light and haze themselves with these values.
+        UnderwaterShaderGlobals.PublishHaze(turbidityMaterial);
+        UnderwaterShaderGlobals.PublishDaylight(DaylightAt(mainScene.mainCamera.transform.position.y));
+    }
+
+    /// <summary>
+    /// Stores the location's authored surface lighting (fog colour, ambient light, sky and probe reflections), which
+    /// Update fades with depth. Call once the location's scene is the active scene, which owns these render settings.
+    /// </summary>
+    private void CaptureSurfaceLighting()
+    {
+        Debug.Assert(SceneManager.GetActiveScene() == gameObject.scene, "Surface lighting is read from the location's own (active) scene.");
+        surfaceFogColor = RenderSettings.fogColor;
+        surfaceAmbientProbe = RenderSettings.ambientProbe;
+        surfaceReflectionIntensity = RenderSettings.reflectionIntensity;
+        reflectionProbes.Clear();
+        surfaceReflectionProbeIntensities.Clear();
+        foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+        {
+            foreach (ReflectionProbe probe in root.GetComponentsInChildren<ReflectionProbe>(true))
+            {
+                reflectionProbes.Add(probe);
+                surfaceReflectionProbeIntensities.Add(probe.intensity);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Factor Unity applies to RenderSettings.ambientProbe when it is read back: the scene's Intensity Multiplier,
+    /// converted to linear space. A probe that is set is stored as is, so a value read from it must be divided by this
+    /// factor before it is set again, or the ambient light darkens.
+    /// </summary>
+    private static float AmbientProbeReadScale()
+    {
+        Debug.Assert(QualitySettings.activeColorSpace == ColorSpace.Linear, "The ambient probe read scale assumes the project's linear colour space.");
+        float scale = Mathf.GammaToLinearSpace(RenderSettings.ambientIntensity);
+        Debug.Assert(scale > 0.0f, "The location's ambient Intensity Multiplier must be above 0.");
+        return scale;
     }
 
     private bool HaveWaterCurrentSettingsChanged()
@@ -353,6 +590,11 @@ public class LocationScript : MonoBehaviour
         }
 
         if (waterCurrentEnabled != lastWaterCurrentEnabled)
+        {
+            return true;
+        }
+
+        if (!Mathf.Approximately(waterCurrentStrength, lastWaterCurrentStrength))
         {
             return true;
         }
@@ -432,6 +674,7 @@ public class LocationScript : MonoBehaviour
             return;
         }
 
+        Debug.Assert(waterCurrentStrength >= MinWaterCurrentStrength && waterCurrentStrength <= MaxWaterCurrentStrength, "LocationScript water current strength must be within its slider range");
         Debug.Assert(waterCurrentNoiseTextureSize > 1, "LocationScript water current noise texture size must be greater than 1");
         Debug.Assert(waterCurrentNoiseTextureFeatureScale > 0.0f, "LocationScript water current texture feature scale must be positive");
         Debug.Assert(waterCurrentNoiseScale > 0.0f, "LocationScript water current noise scale must be positive");
@@ -453,8 +696,8 @@ public class LocationScript : MonoBehaviour
             waterCurrentNoiseTextureFeatureScale,
             waterCurrentNoiseScale,
             waterCurrentNoiseSpeed,
-            waterCurrentBoidStrengthMultiplier,
-            waterCurrentStaticShaderStrengthMultiplier,
+            waterCurrentBoidStrengthMultiplier * waterCurrentStrength,
+            waterCurrentStaticShaderStrengthMultiplier * waterCurrentStrength,
             waterCurrentStaticLongPlantDamping,
             waterCurrentSecondaryNoiseScale,
             waterCurrentSecondaryNoiseSpeed,
@@ -463,58 +706,45 @@ public class LocationScript : MonoBehaviour
             waterCurrentMaxAffectedBoidSize,
             waterCurrentHorizontalDirection);
 
-        ApplyWaterCurrentSettingsToStaticEntityMaterials();
         CacheWaterCurrentSettings();
     }
 
-    public void ApplyWaterCurrentSettingsToStaticEntityGroup(StaticEntitiesGroup staticEntitiesGroup)
+    /// <summary>
+    /// Changes this location's water current strength (fish drift and plant sway) and updates the
+    /// Simulation Mode slider. The location's authored value returns when the location is loaded again.
+    /// </summary>
+    public void SetWaterCurrentStrength(float strength)
     {
-        Debug.Assert(staticEntitiesGroup != null, "LocationScript requires a static entity group before applying water current shader settings");
-        if (staticEntitiesGroup == null)
-        {
-            return;
-        }
-
-        staticEntitiesGroup.ApplyWaterCurrentShaderSettings(
-            waterCurrentNoiseScale,
-            waterCurrentNoiseSpeed);
+        Debug.Assert(strength >= MinWaterCurrentStrength && strength <= MaxWaterCurrentStrength,
+            "Water current strength must be between " + MinWaterCurrentStrength + " and " + MaxWaterCurrentStrength);
+        waterCurrentStrength = strength;
+        ApplyWaterCurrentSettingsIfChanged();
+        ShowWaterCurrentStrengthInGui();
     }
 
-    private void ApplyWaterCurrentSettingsToStaticEntityMaterials()
+    /// <summary>
+    /// Points the water current along a compass bearing (0 = north/+Z, 90 = east/+X). Procedural locations
+    /// use their generated current's direction, so plant sway and fish drift follow the seabed patterns.
+    /// </summary>
+    public void SetWaterCurrentBearing(float bearingDegrees)
     {
-        MainScene targetMainScene = mainScene;
-        if (targetMainScene == null)
-        {
-            targetMainScene = UnityEngine.Object.FindFirstObjectByType<MainScene>();
-        }
+        float radians = bearingDegrees * Mathf.Deg2Rad;
+        waterCurrentHorizontalDirection = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
+        ApplyWaterCurrentSettingsIfChanged();
+    }
 
-        Debug.Assert(targetMainScene != null, "LocationScript requires MainScene before applying water current shader settings to static entities");
-        if (targetMainScene == null)
-        {
-            return;
-        }
-
-        Debug.Assert(targetMainScene.simulationModeManager != null, "LocationScript requires SimulationModeManager before applying water current shader settings to static entities");
-        if (targetMainScene.simulationModeManager == null)
-        {
-            return;
-        }
-
-        foreach (StaticEntitiesGroup staticEntitiesGroup in targetMainScene.simulationModeManager.staticEntitiesGroups)
-        {
-            if (staticEntitiesGroup == null)
-            {
-                continue;
-            }
-
-            ApplyWaterCurrentSettingsToStaticEntityGroup(staticEntitiesGroup);
-        }
+    private void ShowWaterCurrentStrengthInGui()
+    {
+        Debug.Assert(mainScene != null && mainScene.simulationModeManager != null,
+            "LocationScript requires Setup before showing its water current strength");
+        mainScene.simulationModeManager.ShowWaterCurrentStrength(waterCurrentStrength);
     }
 
     private void CacheWaterCurrentSettings()
     {
         waterCurrentSettingsInitialized = true;
         lastWaterCurrentEnabled = waterCurrentEnabled;
+        lastWaterCurrentStrength = waterCurrentStrength;
         lastWaterCurrentNoiseTextureSize = waterCurrentNoiseTextureSize;
         lastWaterCurrentNoiseTextureFeatureScale = waterCurrentNoiseTextureFeatureScale;
         lastWaterCurrentNoiseScale = waterCurrentNoiseScale;
@@ -668,6 +898,8 @@ public class LocationScript : MonoBehaviour
     /// </summary>
     private void OnDestroy()
     {
+        InstanceIsReady = false;
+        IsReady = false;
         RestoreOriginalFeatureMaterials();
 
         if (turbidityMaterial != null && turbidityMaterial != originalTurbidityMaterial)
@@ -792,6 +1024,7 @@ public class LocationScript : MonoBehaviour
         Debug.Assert(bloomMaterial.HasProperty("_DepthBloomWeightFar"), "Bloom material is missing _DepthBloomWeightFar");
         Debug.Assert(bloomMaterial.HasProperty("_DepthBloomExponent"), "Bloom material is missing _DepthBloomExponent");
         Debug.Assert(bloomMaterial.HasProperty("_BloomSampleCount"), "Bloom material is missing _BloomSampleCount");
+		Debug.Assert(bloomMaterial.HasProperty("_BloomQuality"), "Bloom material is missing _BloomQuality");
         float clampedDepthBloomNear = Mathf.Clamp01(depthBloomNear);
         float clampedDepthBloomFar = Mathf.Clamp01(depthBloomFar);
         int clampedBloomSampleCount = Mathf.Clamp(bloomSampleCount, 1, 16);
@@ -808,6 +1041,7 @@ public class LocationScript : MonoBehaviour
         bloomMaterial.SetFloat("_DepthBloomWeightFar", depthBloomWeightFar);
         bloomMaterial.SetFloat("_DepthBloomExponent", Mathf.Max(0.01f, depthBloomExponent));
         bloomMaterial.SetInt("_BloomSampleCount", clampedBloomSampleCount);
+		bloomMaterial.SetInt("_BloomQuality", (int)mainScene.SelectedBloomQuality);
 
         // Set the turbidity and color values for each view
         for (int i = 0; i < viewsCount; i++)
@@ -830,6 +1064,7 @@ public class LocationScript : MonoBehaviour
                 bloomWeightAtTurbidityValueMinusOne,
                 bloomWeightAtTurbidityValueZero,
                 bloomWeightAtTurbidityValueOne);
+			bloomWeight *= BloomStrengthMultiplier;
 
             string bloomCutoffPropertyName = "_BloomCutoffView" + i;
             string bloomOffsetPropertyName = "_BloomOffsetView" + i;
@@ -890,6 +1125,42 @@ public class LocationScript : MonoBehaviour
         }
 
         MarkBloomSettingsApplied();
+        PublishVisibilityDistanceToEcs();
+    }
+
+    private void PublishVisibilityDistanceToEcs()
+    {
+        World world = World.DefaultGameObjectInjectionWorld;
+        if (world == null || !world.IsCreated || mainScene == null || mainScene.simulationModeManager == null)
+        {
+            return;
+        }
+
+        int activeViews = Mathf.Clamp(viewsCount, 1, mainScene.simulationModeManager.turbidityPerView.Count);
+        float clearestTurbidity = float.PositiveInfinity;
+        for (int i = 0; i < activeViews; i++)
+        {
+            float absTurbidity = Mathf.Abs(mainScene.simulationModeManager.turbidityPerView[i]);
+            if (absTurbidity < clearestTurbidity)
+            {
+                clearestTurbidity = absTurbidity;
+            }
+        }
+        if (float.IsPositiveInfinity(clearestTurbidity))
+        {
+            clearestTurbidity = DefaultTurbidity;
+        }
+
+        float visibilityDistance = MainScene.CalculateTurbidityVisibilityDistance(clearestTurbidity);
+        EntityManager entityManager = world.EntityManager;
+        using EntityQuery sceneDataQuery = entityManager.CreateEntityQuery(typeof(SceneData));
+        if (sceneDataQuery.CalculateEntityCount() == 1)
+        {
+            Entity sceneDataEntity = sceneDataQuery.GetSingletonEntity();
+            SceneData sceneData = entityManager.GetComponentData<SceneData>(sceneDataEntity);
+            sceneData.VisibilityMaxDistance = visibilityDistance;
+            entityManager.SetComponentData(sceneDataEntity, sceneData);
+        }
     }
     
     /// <summary>
@@ -927,7 +1198,6 @@ public class LocationScript : MonoBehaviour
             
             // Add the boidBounds to the list of boidBounds for the habitat
             biomeNameToBoidBoundsList[biomeName].Add(boidBounds);
-            Debug.Log("Added boidBounds for habitat: " + biomeName);
         }
         
         // If the habitat name is in the dictionary, return the list of boidBounds
@@ -973,19 +1243,32 @@ public class LocationScript : MonoBehaviour
     }
 
     /// <summary>
-    /// Returns the habitat names provided by terrain splatmaps or loaded mesh habitats in this location.
+    /// Explains why this location has no boid bounds for a habitat, for greyed-out species in the UI.
     /// </summary>
-    public HashSet<string> GetAvailableStaticSpawnHabitatNames()
+    public string GetBoidHabitatUnavailableReason(string habitatName)
     {
-        HashSet<string> availableHabitats = new HashSet<string>();
-
-        foreach (FloraHabitatPreset habitatPreset in habitatPresets)
+        if (string.IsNullOrEmpty(habitatName))
         {
-            if (habitatPreset.splatmap != null && !string.IsNullOrEmpty(habitatPreset.name))
+            habitatName = "Default";
+        }
+        if (proceduralBoidHabitats != null)
+        {
+            string reason = proceduralBoidHabitats.GetUnavailableReason(habitatName);
+            if (reason != null)
             {
-                availableHabitats.Add(habitatPreset.name);
+                return reason;
             }
         }
+        return "no " + habitatName + " habitat here";
+    }
+
+    /// <summary>
+    /// Returns the names of loaded mesh habitats in this location, such as WaterSurface.
+    /// Terrain placement does not use names; species placement rules evaluate the seabed instead.
+    /// </summary>
+    public HashSet<string> GetAvailableMeshHabitatNames()
+    {
+        HashSet<string> availableHabitats = new HashSet<string>();
 
         World world = World.DefaultGameObjectInjectionWorld;
         if (world == null || !world.IsCreated)
@@ -1021,19 +1304,27 @@ public class LocationScript : MonoBehaviour
     }
 
     /// <summary>
-    /// Retrieves the splatmap texture for a specific flora habitat
+    /// Terrain tiles static seabed species grow on, as a square grid indexed [x, z] with the main terrain at its centre.
+    /// Handmade locations use their main terrain only. Procedural locations add the ring of detailed tiles around the
+    /// playable tile, so plants continue past its edge instead of ending in a straight line.
     /// </summary>
-    /// <param name="habitat">Name of the habitat</param>
-    public Texture2D GetFloraBiomeSplatmap(string habitat)
+    public Terrain[,] GetStaticPlacementTerrains()
     {
-        foreach (var floraBiomePreset in habitatPresets)
+        Debug.Assert(terrain != null, "Static placement requires the location's main terrain.");
+        if (proceduralStaticPlacementTerrains != null)
         {
-            if (floraBiomePreset.name == habitat)
-            {
-                return floraBiomePreset.splatmap;
-            }
+            return proceduralStaticPlacementTerrains;
         }
+        return new Terrain[,] { { terrain } };
+    }
 
-        return null;
+    private void SetProceduralStaticPlacementTerrains(Terrain[,] staticPlacementTerrains)
+    {
+        Debug.Assert(staticPlacementTerrains != null, "A procedural location requires its static placement terrains.");
+        int tilesPerSide = staticPlacementTerrains.GetLength(0);
+        Debug.Assert(tilesPerSide % 2 == 1 && staticPlacementTerrains.GetLength(1) == tilesPerSide &&
+                     staticPlacementTerrains[tilesPerSide / 2, tilesPerSide / 2] == terrain,
+            "Static placement terrains must be a square, odd-sized grid centred on the main terrain.");
+        proceduralStaticPlacementTerrains = staticPlacementTerrains;
     }
 }

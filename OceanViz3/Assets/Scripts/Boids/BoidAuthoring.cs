@@ -658,6 +658,21 @@ namespace OceanViz3
 
     public static class SeabedSurfaceUtility
     {
+        /// <summary>Returns the seabed height under a position; false outside the surface footprint.</summary>
+        public static bool TrySampleSeabedHeight(in SeabedSurfaceData surfaceData, float3 worldPosition, out float seabedHeight)
+        {
+            float normalizedX = (worldPosition.x - surfaceData.TerrainOffsetX) / surfaceData.TerrainSizeX;
+            float normalizedZ = (worldPosition.z - surfaceData.TerrainOffsetZ) / surfaceData.TerrainSizeZ;
+            if (normalizedX < 0.0f || normalizedX > 1.0f || normalizedZ < 0.0f || normalizedZ > 1.0f)
+            {
+                seabedHeight = 0.0f;
+                return false;
+            }
+
+            seabedHeight = surfaceData.TerrainOffsetY + SampleHeight(surfaceData, normalizedX, normalizedZ) * surfaceData.TerrainSizeY;
+            return true;
+        }
+
         public static void SampleSurface(in SeabedSurfaceData surfaceData, float3 worldPosition, out float3 snappedPosition, out float3 surfaceNormal)
         {
             float normalizedX = (worldPosition.x - surfaceData.TerrainOffsetX) / surfaceData.TerrainSizeX;

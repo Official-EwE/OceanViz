@@ -12,6 +12,7 @@ namespace OceanViz3.Editor
     public static class OceanVizBuildContentCatalog
     {
         public const string MainScenePath = "Assets/Scenes/Main/Main.unity";
+        public const string ProceduralLocationScenePath = "Assets/Scenes/Locations/ProceduralLocation/ProceduralLocation.unity";
         public const string StreamingAssetsPath = "Assets/StreamingAssets";
         public const string DynamicEntitiesPath = StreamingAssetsPath + "/DynamicEntities";
         public const string StaticEntitiesPath = StreamingAssetsPath + "/StaticEntities";
@@ -85,6 +86,7 @@ namespace OceanViz3.Editor
         {
             List<string> scenePaths = new List<string>();
             scenePaths.Add(MainScenePath);
+            scenePaths.Add(ProceduralLocationScenePath);
 
             foreach (string locationName in preset.selectedLocationNames)
             {
@@ -128,6 +130,7 @@ namespace OceanViz3.Editor
             }
 
             ValidateRequiredFile(MainScenePath, "Main scene", errors, emitAssertions);
+            ValidateRequiredFile(ProceduralLocationScenePath, "procedural location shell", errors, emitAssertions);
             ValidateRequiredFile(DynamicEntityPropertiesPath, "Dynamic entity_properties.json", errors, emitAssertions);
             ValidateRequiredFile(StaticEntityPropertiesPath, "Static entity_properties.json", errors, emitAssertions);
             ValidateRequiredDirectory(DynamicEntitiesPath, "DynamicEntities folder", errors, emitAssertions);

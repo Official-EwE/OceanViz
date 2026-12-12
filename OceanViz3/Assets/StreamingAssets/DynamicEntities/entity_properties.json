@@ -33,14 +33,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.5,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.5,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.7,
       "y": 0.0,
       "z": 0.2
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.02,
       "y": 0.0,
@@ -57,12 +57,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Atlantic Bonito",
@@ -98,14 +93,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.5,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.5,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.01,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.003,
       "y": 0.0,
@@ -122,12 +117,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Atlantic Sailfish",
@@ -163,14 +153,14 @@
       "y": 0,
       "z": 0
     },
-    "secondary_1_animation_amplitude": 1,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.1,
       "y": 0,
       "z": 0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.03,
       "y": 0,
@@ -187,12 +177,7 @@
       "z": 0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Blue Shark",
@@ -228,14 +213,14 @@
       "y": 0,
       "z": 0
     },
-    "secondary_1_animation_amplitude": 1,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.16,
       "y": 0,
       "z": 0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.015,
       "y": 0,
@@ -252,12 +237,7 @@
       "z": 0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Great White Shark",
@@ -293,14 +273,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.3,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.3,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.05,
       "y": 0.0,
@@ -317,12 +297,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Common Bottlenose Dolphin",
@@ -358,14 +333,14 @@
       "y": 0,
       "z": 0.4
     },
-    "secondary_1_animation_amplitude": 1.2,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.2,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0,
       "y": 0,
       "z": 0.3
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0,
       "y": 0,
@@ -382,18 +357,13 @@
       "z": 0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Common Cuttlefish",
     "maxPopulation": 10,
     "habitats": [
-      "Coastal Zone"
+      "Near Bottom"
     ],
     "seabed_bound": false,
     "predator": false,
@@ -423,14 +393,14 @@
       "y": 0.0,
       "z": 0.011
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.001
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -447,18 +417,13 @@
       "z": 0.0
     },
     "bone_animated": true,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "small",
-      "lone",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Common Dentex",
     "maxPopulation": 1000,
     "habitats": [
-      "Coastal Zone"
+      "Near Bottom"
     ],
     "seabed_bound": false,
     "predator": false,
@@ -488,14 +453,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 2.0,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 2.0,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.05,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.005,
       "y": 0.0,
@@ -512,12 +477,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Common Dolphin",
@@ -553,14 +513,14 @@
       "y": 0.0,
       "z": 0.4
     },
-    "secondary_1_animation_amplitude": 1.2,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.2,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.3
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -577,12 +537,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "European Anchovy",
@@ -618,14 +573,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 2.0,
-    "invert_secondary_1_animation": 0,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 2.0,
+    "invert_secondary1_animation": 0,
+    "secondary2_animation_amplitude": {
       "x": 0.01,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.001,
       "y": 0.0,
@@ -642,20 +597,14 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.5,
-    "tags": [
-      "small",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.5
   },
   {
     "name": "European Hake",
     "maxPopulation": 2500,
     "habitats": [
-      "Coastal Zone"
+      "Near Bottom"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": false,
     "prey": true,
@@ -684,14 +633,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 1.5,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.5,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.02,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.001,
       "y": 0.0,
@@ -708,20 +657,14 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "European Pilchard",
     "maxPopulation": 2500,
     "habitats": [
-      "Seaweed"
+      "Coastal Zone"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": false,
     "prey": true,
@@ -750,14 +693,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 1.2,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.2,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.005,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.001,
       "y": 0.0,
@@ -774,12 +717,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "small",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Green Crab",
@@ -792,6 +730,9 @@
     "prey": false,
     "water_current_influence": -1.0,
     "cell_radius": 1.0,
+    "state_transition_speed": 0.5,
+    "state_change_timer_min": 1.0,
+    "state_change_timer_max": 10.0,
     "separation_weight": 1.0,
     "alignment_weight": 0.0,
     "target_weight": 0.01,
@@ -812,14 +753,14 @@
       "y": 0.015,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.08,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -836,20 +777,14 @@
       "z": 0.04
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "small",
-      "lone",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Grouper",
     "habitats": [
-      "Coastal Zone"
+      "Near Bottom"
     ],
     "maxPopulation": 1000,
-    "immobile": false,
     "seabed_bound": false,
     "predator": true,
     "prey": false,
@@ -878,14 +813,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 1,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.2,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.005,
       "y": 0.0,
@@ -902,12 +837,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "schooling",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Little Tunny",
@@ -943,14 +873,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 1.0,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.0,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.01,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.005,
       "y": 0.0,
@@ -967,12 +897,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Mahi Mahi",
@@ -1008,14 +933,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 1.0,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.0,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.05,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.01,
       "y": 0.0,
@@ -1032,12 +957,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Mediterranean Parrotfish",
@@ -1073,14 +993,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.02,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.003,
       "y": 0.0,
@@ -1097,18 +1017,13 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Myctophids",
     "maxPopulation": 500,
     "habitats": [
-      "Seaweed"
+      "Deep Water"
     ],
     "seabed_bound": false,
     "predator": false,
@@ -1138,14 +1053,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.8,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.8,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.02,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.001,
       "y": 0.0,
@@ -1162,12 +1077,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "small",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Monk Seal",
@@ -1203,14 +1113,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 2.0,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 2.0,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.16,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.02,
       "y": 0.0,
@@ -1227,12 +1137,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Ocean Sunfish",
@@ -1268,14 +1173,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 1.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.03,
       "y": 0.0,
@@ -1292,20 +1197,14 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Red Mullet",
     "maxPopulation": 2500,
     "habitats": [
-      "Coastal Zone"
+      "Near Bottom"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": false,
     "prey": true,
@@ -1334,14 +1233,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.8,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.8,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.001,
       "y": 0.0,
@@ -1358,18 +1257,13 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "small",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Sea Bass",
     "maxPopulation": 2000,
     "habitats": [
-      "Coastal Zone"
+      "Near Bottom"
     ],
     "seabed_bound": false,
     "predator": false,
@@ -1399,14 +1293,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.5,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.5,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.05,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.005,
       "y": 0.0,
@@ -1423,12 +1317,69 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
+  },
+  {
+    "name": "Shrimp",
+    "maxPopulation": 5000,
+    "habitats": [
+      "Shrimp"
+    ],
+    "seabed_bound": false,
+    "predator": false,
+    "prey": false,
+    "water_current_influence": 0.35,
+    "cell_radius": 0.5,
+    "state_transition_speed": 8.0,
+    "state_change_timer_min": 0.4,
+    "state_change_timer_max": 1.2,
+    "separation_weight": 0.25,
+    "alignment_weight": 0.0,
+    "target_weight": 0.15,
+    "obstacle_aversion_distance": 0.1,
+    "max_vertical_angle": 25.0,
+    "max_turn_rate": 1.0,
+    "move_speed": 0.3,
+    "scale_min": 0.75,
+    "scale_max": 1.25,
+    "speed_modifier_min": 0.25,
+    "speed_modifier_max": 1.35,
+    "speed_jitter_amplitude": 1.6,
+    "speed_jitter_frequency": 1.0,
+    "positive_y_clip": 1.0,
+    "negative_y_clip": 1.0,
+    "animation_speed": 0.0,
+    "sine_wavelength": 0.1,
+    "sine_deformation_amplitude": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "invert_secondary2_animation": 1,
+    "side_to_side_amplitude": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "yaw_amplitude": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "rolling_spine_amplitude": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+    },
+    "bone_animated": false,
+    "spawn_clustering": 0.4
   },
   {
     "name": "Shortfin Mako",
@@ -1464,14 +1415,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 2.0,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 2.0,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.2,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.02,
       "y": 0.0,
@@ -1488,12 +1439,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Striped Dolphin",
@@ -1501,7 +1447,6 @@
     "habitats": [
       "Coastal Zone"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": false,
     "prey": false,
@@ -1530,14 +1475,14 @@
       "y": 0.0,
       "z": 0.4
     },
-    "secondary_1_animation_amplitude": 1.2,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.2,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.3
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -1554,12 +1499,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Swordfish",
@@ -1567,7 +1507,6 @@
     "habitats": [
       "Coastal Zone"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": true,
     "prey": false,
@@ -1596,14 +1535,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 1,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.1,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -1620,12 +1559,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Thresher Shark",
@@ -1633,7 +1567,6 @@
     "habitats": [
       "Coastal Zone"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": true,
     "prey": false,
@@ -1662,14 +1595,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.3,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.3,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.16,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.02,
       "y": 0.0,
@@ -1686,12 +1619,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Whale Shark",
@@ -1699,7 +1627,6 @@
     "habitats": [
       "Coastal Zone"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": true,
     "prey": false,
@@ -1728,14 +1655,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 2.0,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 2.0,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.16,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.02,
       "y": 0.0,
@@ -1752,12 +1679,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Fin Whale",
@@ -1765,7 +1687,6 @@
     "habitats": [
       "Deepwater Zone"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": false,
     "prey": false,
@@ -1794,14 +1715,14 @@
       "y": 0.0,
       "z": 9.0
     },
-    "secondary_1_animation_amplitude": 1.5,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.5,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.2
     },
-    "invert_secondary_2_animation": -1,
+    "invert_secondary2_animation": -1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -1818,20 +1739,14 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Common Octopus",
     "maxPopulation": 10,
     "habitats": [
-      "Coastal Zone"
+      "Near Bottom"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": false,
     "prey": false,
@@ -1860,14 +1775,14 @@
       "y": 0.3,
       "z": 0.2
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -1884,12 +1799,7 @@
       "z": 0.0
     },
     "bone_animated": true,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "lone",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "European Squid",
@@ -1925,14 +1835,14 @@
       "y": 0.0,
       "z": 0.023
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -1949,12 +1859,7 @@
       "z": 0.0
     },
     "bone_animated": true,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "small",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Loggerhead Sea Turtle",
@@ -1990,14 +1895,14 @@
       "y": 0.0,
       "z": 0.023
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -2014,12 +1919,7 @@
       "z": 0.0
     },
     "bone_animated": true,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Dungon",
@@ -2055,14 +1955,14 @@
       "y": 0.0,
       "z": 0.35
     },
-    "secondary_1_animation_amplitude": 1.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 1.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -2079,12 +1979,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Megalodon",
@@ -2092,7 +1987,6 @@
     "habitats": [
       "Megalodon"
     ],
-    "immobile": false,
     "seabed_bound": false,
     "predator": true,
     "prey": false,
@@ -2121,14 +2015,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.5,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.5,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.1,
       "y": 0.0,
@@ -2145,12 +2039,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "predator"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Manta Ray",
@@ -2186,14 +2075,14 @@
       "y": 0.0,
       "z": 2.0
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": -1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": -1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": -0.2
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.0,
       "y": 0.0,
@@ -2210,18 +2099,13 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "large",
-      "lone",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Cod",
     "maxPopulation": 2000,
     "habitats": [
-      "Coastal Zone"
+      "Near Bottom"
     ],
     "seabed_bound": false,
     "predator": false,
@@ -2251,14 +2135,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.0,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.01,
       "y": 0.0,
@@ -2275,12 +2159,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "medium",
-      "schooling",
-      "prey"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Damselfish",
@@ -2316,14 +2195,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.01,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.003,
       "y": 0.0,
@@ -2340,12 +2219,7 @@
       "z": 0.0
     },
     "bone_animated": false,
-    "spawn_clustering": 0.8,
-    "tags": [
-      "small",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.8
   },
   {
     "name": "Seabird Gannet",
@@ -2381,14 +2255,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.01,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.003,
       "y": 0.0,
@@ -2405,12 +2279,7 @@
       "z": 0.0
     },
     "bone_animated": true,
-    "spawn_clustering": 0.0,
-    "tags": [
-      "small",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.0
   },
   {
     "name": "Seabird Shearwater",
@@ -2446,14 +2315,14 @@
       "y": 0.0,
       "z": 0.0
     },
-    "secondary_1_animation_amplitude": 0.0,
-    "invert_secondary_1_animation": 1,
-    "secondary_2_animation_amplitude": {
+    "secondary1_animation_amplitude": 0.0,
+    "invert_secondary1_animation": 1,
+    "secondary2_animation_amplitude": {
       "x": 0.01,
       "y": 0.0,
       "z": 0.0
     },
-    "invert_secondary_2_animation": 1,
+    "invert_secondary2_animation": 1,
     "side_to_side_amplitude": {
       "x": 0.003,
       "y": 0.0,
@@ -2470,11 +2339,6 @@
       "z": 0.0
     },
     "bone_animated": true,
-    "spawn_clustering": 0.0,
-    "tags": [
-      "small",
-      "schooling",
-      "neutral"
-    ]
+    "spawn_clustering": 0.0
   }
 ]

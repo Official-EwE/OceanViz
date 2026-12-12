@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7566353734a3f9f42a3fbdf6105e0a66, type: 3}
+  m_Name: ProceduralTerrainMaterials
+  m_EditorClassIdentifier: Assembly-CSharp::OceanViz3.ProceduralTerrainMaterials
+  rocks:
+  - {fileID: 8574412962073106934, guid: 13d840f5704632f458efea5d83793fe2, type: 2}
+  - {fileID: 8574412962073106934, guid: 02d94fe7c3dbc304c9783d1274507fcf, type: 2}
+  - {fileID: 8574412962073106934, guid: 058a4d83bcb025f4583981e73484f195, type: 2}
+  - {fileID: 8574412962073106934, guid: e2a80ca33f3a2234f99634a27bc1a93f, type: 2}
+  - {fileID: 8574412962073106934, guid: 276cb1fe4c8f8e64f8ca6304f0a29b0c, type: 2}
+  - {fileID: 8574412962073106934, guid: a953005ae82b0b24c92d3f4dac476214, type: 2}
+  rockRotationRangesDegrees:
+  - 180
+  - 180
+  - 180
+  - 180
+  - 180
+  - 180
+  rockPatchScales:
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  - 1
+  sand: {fileID: 8574412962073106934, guid: bce58423824193b48820245c7727c69d, type: 2}
+  coarse: {fileID: 8574412962073106934, guid: 7aac73ca88398a84c978598ee5b3d5d4, type: 2}
+  mud: {fileID: 8574412962073106934, guid: 8b4d88e8ae4abf948b884973e0041f3e, type: 2}
+  terrainMaterial: {fileID: 2100000, guid: 7e390c31c68be9e44a551ce586488015, type: 2}

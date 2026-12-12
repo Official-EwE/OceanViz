@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "places": [
+    {
+      "identifier": "capbreton-emodnet-2024",
+      "directory": "Capbreton",
+      "displayName": "Capbreton Canyon, Bay of Biscay",
+      "latitude": 43.65,
+      "longitude": -1.62,
+      "showAsPreset": true
+    },
+    {
+      "identifier": "nazare-emodnet-2024",
+      "directory": "Nazare",
+      "displayName": "Nazaré Canyon, Portugal",
+      "latitude": 39.583,
+      "longitude": -9.15,
+      "showAsPreset": true
+    },
+    {
+      "identifier": "dogger-bank-emodnet-2024",
+      "directory": "DoggerBank",
+      "displayName": "Dogger Bank, North Sea",
+      "latitude": 54.8575,
+      "longitude": 2.2189,
+      "showAsPreset": false
+    },
+    {
+      "identifier": "santorini-caldera-emodnet-2024",
+      "directory": "SantoriniCaldera",
+      "displayName": "Santorini Caldera, Aegean Sea",
+      "latitude": 36.386,
+      "longitude": 25.3619,
+      "showAsPreset": true
+    },
+    {
+      "identifier": "kolumbo-volcano-emodnet-2024",
+      "directory": "KolumboVolcano",
+      "displayName": "Kolumbo Volcano, Aegean Sea",
+      "latitude": 36.5182,
+      "longitude": 25.4776,
+      "showAsPreset": true
+    },
+    {
+      "identifier": "camarinal-sill-emodnet-2024",
+      "directory": "CamarinalSill",
+      "displayName": "Camarinal Sill, Strait of Gibraltar",
+      "latitude": 35.887,
+      "longitude": -5.7828,
+      "showAsPreset": true
+    },
+    {
+      "identifier": "iroise-marine-park-emodnet-2024",
+      "directory": "IroiseMarinePark",
+      "displayName": "Iroise Marine Park, Brittany",
+      "latitude": 48.0808,
+      "longitude": -4.7067,
+      "showAsPreset": true
+    },
+    {
+      "identifier": "skellig-michael-emodnet-2024",
+      "directory": "SkelligMichael",
+      "displayName": "Skellig Michael, Ireland",
+      "latitude": 51.7755,
+      "longitude": -10.5526,
+      "showAsPreset": true
+    }
+  ]
+}

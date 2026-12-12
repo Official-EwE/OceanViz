@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 2,
+    "status": 1,
+    "rockType": 4,
+    "rockLithology": "sandstone",
+    "atPoint": {
+        "found": true,
+        "lithology1": "sandstone",
+        "lithology2": "claystone",
+        "nation": "Portugal",
+        "copyright": "Laboratório Nacional de Energia e Geologia (LNEG) 2010",
+        "reference": "Carta Geológica da Área Imersa, Escala 1:2 000 000. Laboratório Nacional de Energia e Geologia (LNEG) 2010",
+        "mapScale": 2000000.0
+    },
+    "nearby": {
+        "found": false,
+        "lithology1": "",
+        "lithology2": "",
+        "nation": "",
+        "copyright": "",
+        "reference": "",
+        "mapScale": 0.0
+    },
+    "nearbyWithinKm": 0.0,
+    "queryLatitude": 39.58,
+    "queryLongitude": -9.15,
+    "sourceUrl": "https://drive.emodnet-geology.eu/geoserver/bgr/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=bgr:pre_quaternary_lithology&outputFormat=application/json&propertyName=lithology1,lithology2,nation,scale,copyright,reference&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-9.15%2039.58%29%29",
+    "nearbySourceUrl": "",
+    "sourceResponseSha256": "f58323ded4349f2292e8938ea9875c3ad7377c63a3e2c2b20d7ba52d830b2f24",
+    "retrievedUtc": "2026-12-01T17:44:28.0578235Z",
+    "failure": "",
+    "attribution": "EMODnet Geology seabed geology, pre-Quaternary lithology (compiled by BGR from national geological surveys)."
+}

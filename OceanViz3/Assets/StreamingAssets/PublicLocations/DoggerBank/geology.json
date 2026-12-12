@@ -1,0 +1,33 @@
+{
+    "schemaVersion": 2,
+    "status": 1,
+    "rockType": 5,
+    "rockLithology": "mudstone",
+    "atPoint": {
+        "found": true,
+        "lithology1": "mudstone",
+        "lithology2": "sandstone",
+        "nation": "United Kingdom",
+        "copyright": "BGS",
+        "reference": "Offshore Bedrock Geology 1:250.000, BGS, UK",
+        "mapScale": 250000.0
+    },
+    "nearby": {
+        "found": false,
+        "lithology1": "",
+        "lithology2": "",
+        "nation": "",
+        "copyright": "",
+        "reference": "",
+        "mapScale": 0.0
+    },
+    "nearbyWithinKm": 0.0,
+    "queryLatitude": 54.86,
+    "queryLongitude": 2.22,
+    "sourceUrl": "https://drive.emodnet-geology.eu/geoserver/bgr/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=bgr:pre_quaternary_lithology&outputFormat=application/json&propertyName=lithology1,lithology2,nation,scale,copyright,reference&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%282.22%2054.86%29%29",
+    "nearbySourceUrl": "",
+    "sourceResponseSha256": "d3c222413b3987432217c58493e8be760ededeaf90b93aede2d1fad74832995e",
+    "retrievedUtc": "2026-12-01T17:44:28.1008220Z",
+    "failure": "",
+    "attribution": "EMODnet Geology seabed geology, pre-Quaternary lithology (compiled by BGR from national geological surveys)."
+}

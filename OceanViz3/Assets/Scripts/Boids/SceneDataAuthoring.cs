@@ -21,10 +21,10 @@ namespace OceanViz3
         public float3 CameraPosition;
 
         [Header("Culling (Size-Aware)")]
-        public float CullingStartMeshSize = 1.0f;
-        public float CullingStartDistance = 70.0f;
-        public float CullingEndMeshSize = 10.0f;
-        public float CullingEndDistance = 200.0f;
+        public float CullingStartMeshSize = 0.1f;
+        public float CullingStartDistance = 36.0f;
+        public float CullingEndMeshSize = 12.0f;
+        public float CullingEndDistance = 180.0f;
 
         class Baker : Baker<SceneDataAuthoring>
         {
@@ -37,7 +37,8 @@ namespace OceanViz3
                     CullingStartMeshSize = authoring.CullingStartMeshSize,
                     CullingStartDistance = authoring.CullingStartDistance,
                     CullingEndMeshSize = authoring.CullingEndMeshSize,
-                    CullingEndDistance = authoring.CullingEndDistance
+                    CullingEndDistance = authoring.CullingEndDistance,
+                    VisibilityMaxDistance = 0.0f
                 });
             }
         }
@@ -61,5 +62,11 @@ namespace OceanViz3
         public float CullingStartDistance;
         public float CullingEndMeshSize;
         public float CullingEndDistance;
+
+        /// <summary>
+        /// Current underwater visibility cap derived from the clearest active view's turbidity.
+        /// Zero disables the live visibility cap (used by deterministic offscreen tests).
+        /// </summary>
+        public float VisibilityMaxDistance;
     }
 }

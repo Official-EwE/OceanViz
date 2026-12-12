@@ -55,8 +55,8 @@ public class SimulationSetupComponent : MonoBehaviour, IAPICallsExecutor
 
         [Header("Population and Visibility")]
         [Range(0f, 1f)]
-        [Tooltip("Population as a fraction of preset maxPopulation (0-1).")]
-        public float population = 0f;
+        [Tooltip("Population as a fraction of preset maxPopulation (0-1). Defaults to 0.25, the same share a group starts with when added in the UI.")]
+        public float population = 0.25f;
 
         [Tooltip("Per-view visibility entries for this group.")]
         public VisibilityEntry[] visibilities = new VisibilityEntry[0];

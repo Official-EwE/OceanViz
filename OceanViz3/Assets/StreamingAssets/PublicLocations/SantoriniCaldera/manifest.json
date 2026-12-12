@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "identifier": "santorini-caldera-emodnet-2024",
+  "displayName": "Santorini Caldera, Aegean Sea",
+  "rows": 88,
+  "columns": 109,
+  "minimumEastMetres": -5039.773779530411,
+  "minimumNorthMetres": -4977.295174168921,
+  "eastSpacingMetres": 93.46068132080381,
+  "northSpacingMetres": 115.5897625219859,
+  "centerLongitude": 25.3619,
+  "centerLatitude": 36.386,
+  "verticalDatum": "Lowest Astronomical Tide (LAT)",
+  "attribution": "EMODnet DTM 2024 (from the EMODnet Bathymetry WCS, no interpolation flags); EMODnet Geology / GTK.",
+  "substrateReferences": [
+    "Prepared by Zananiri I. & Zimianitis V. (2015), based on data from Perissoratis et al. (1995), IGME publications"
+  ],
+  "substrateDataset": "EMODnet Geology WFS seabed_substrate_250k",
+  "substrateAccessComments": [
+    "Data available upon request from GEO-SEAS platform. Original hard copy maps with Shepard (1954) classification"
+  ],
+  "sourceUrls": [
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=DescribeCoverage&coverageId=emodnet__mean",
+    "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&format=application%2Fgml%2Bxml&subset=Lat(36.339994304556356,36.43200569544365)&subset=Long(25.305005087142206,25.41879491285779)",
+    "https://drive.emodnet-geology.eu/geoserver/gtk/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=gtk%3Aseabed_substrate_250k&bbox=25.30604675380887%2C36.34103597122302%2C25.417753246191126%2C36.430964028776984%2CEPSG%3A4326&srsName=EPSG%3A4326&outputFormat=application%2Fjson&maxFeatures=5000"
+  ],
+  "sourceResponseSha256": [
+    "a1e5424189420c6b0278c251516c1e88aab4c45077b22c80cbaf199cca251ff1",
+    "9f435368126f3f97a193eb30b0c987804a339554aa939592808d7143bf6adce0",
+    "98b18e74b520e5cbf1e0ea391c51705d1636c9d6996bf1ed5757cdd7c0325b54"
+  ],
+  "retrievedUtc": "2026-12-01T19:58:05.967260+00:00",
+  "layout": "little-endian float32 elevation; uint8 substrate/interpolation; row-major south to north, west to east"
+}

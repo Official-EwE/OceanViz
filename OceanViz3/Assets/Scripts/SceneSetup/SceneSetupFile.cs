@@ -7,15 +7,19 @@ namespace OceanViz3
     /// This is written/read via the Simulation Mode UI's Save Scene / Load Scene buttons using the
     /// project-owned scene setup browser, typically as a <c>.ov3scene</c> file under the project's
     /// <c>SavedScenes</c> folder (next to the executable in builds).
-    /// Captures location, views, turbidity, and entity group configuration.
+    /// Captures location, views, turbidity, water current strength, and entity group configuration.
     /// </summary>
     [Serializable]
     public class SceneSetupFileV1
     {
+        /// <summary>Marks files saved before water current strength was stored; those keep the location's own value.</summary>
+        public const float UnsetWaterCurrentStrength = -1f;
+
         public int version = 1;
         public string locationName;
         public int viewsCount;
         public TurbidityEntry[] turbidities;
+        public float waterCurrentStrength = UnsetWaterCurrentStrength;
         public GroupEntry[] groups;
     }
 

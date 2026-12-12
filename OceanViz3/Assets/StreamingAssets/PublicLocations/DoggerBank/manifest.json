@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "identifier": "dogger-bank-emodnet-2024",
+  "displayName": "Dogger Bank, North Sea",
+  "rows": 87,
+  "columns": 151,
+  "minimumEastMetres": -4993.429286985743,
+  "minimumNorthMetres": -4951.46102463446,
+  "eastSpacingMetres": 66.89659297732487,
+  "northSpacingMetres": 115.95927449153805,
+  "centerLongitude": 2.2189,
+  "centerLatitude": 54.8575,
+  "verticalDatum": "Lowest Astronomical Tide (LAT)",
+  "attribution": "EMODnet DTM 2024; EMODnet Geology / GTK.",
+  "substrateReferences": [
+    "DIGSBS250k_v3"
+  ],
+  "substrateDataset": "GTK EMODnet2 Geology WP3 Substrate archive (26 February 2015), 1:250,000 layer",
+  "substrateAccessComments": [],
+  "sourceUrls": [
+    "https://erddap.emodnet.eu/erddap/info/bathymetry_dtm_2024/index.csv",
+    "https://erddap.emodnet.eu/erddap/griddap/bathymetry_dtm_2024.csv?elevation%5B(54.81253597122302):1:(54.90246402877698)%5D%5B(2.1407848265285927):1:(2.2970151734714075)%5D,value_count%5B(54.81253597122302):1:(54.90246402877698)%5D%5B(2.1407848265285927):1:(2.2970151734714075)%5D,interpolation_flag%5B(54.81253597122302):1:(54.90246402877698)%5D%5B(2.1407848265285927):1:(2.2970151734714075)%5D,stdev%5B(54.81253597122302):1:(54.90246402877698)%5D%5B(2.1407848265285927):1:(2.2970151734714075)%5D,cdi_index%5B(54.81253597122302):1:(54.90246402877698)%5D%5B(2.1407848265285927):1:(2.2970151734714075)%5D,elevation_min%5B(54.81253597122302):1:(54.90246402877698)%5D%5B(2.1407848265285927):1:(2.2970151734714075)%5D,elevation_max%5B(54.81253597122302):1:(54.90246402877698)%5D%5B(2.1407848265285927):1:(2.2970151734714075)%5D",
+    "https://gtkdata.gtk.fi/arcgis/rest/services/EMODnet/EMODnet_Geology/MapServer/2/query?f=geojson&geometry=%7B%22xmin%22%3A+2.1407848265285927%2C+%22ymin%22%3A+54.81253597122302%2C+%22xmax%22%3A+2.2970151734714075%2C+%22ymax%22%3A+54.90246402877698%2C+%22spatialReference%22%3A+%7B%22wkid%22%3A+4326%7D%7D&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=%2A&returnGeometry=true&spatialRel=esriSpatialRelIntersects&resultRecordCount=5000"
+  ],
+  "sourceResponseSha256": [
+    "c2cd2db97ffbf602ef4ca03e80df5a9448d6f0c9d8ec49f826fde6bb314ddc83",
+    "fc388d2c5574c0529488dfe97b72dc39e491e87ae324ec600e0ce307a92c21bc",
+    "572118f49ca347c78c7d9880e7c0b9d49cdf9b2c10d75f84d4fbbe268b18f9ee"
+  ],
+  "retrievedUtc": "2026-10-19T09:46:42.467966+00:00",
+  "layout": "little-endian float32 elevation; uint8 substrate/interpolation; row-major south to north, west to east"
+}
